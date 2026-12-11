@@ -24,6 +24,18 @@ Short explanation of what changed and why.
 Co-authored-by: Claude <claude@users.noreply.github.com>
 ```
 
+### One error shape for every API error
+Every error response, whatever its status, has this body:
+
+```json
+{ "error": { "code": "EMAIL_TAKEN", "message": "Email is already registered" } }
+```
+
+- `code` is a stable `SCREAMING_SNAKE_CASE` identifier the frontend can branch on; `message` is human-readable.
+- Throw an `AppError` subclass (`backend/src/errors/`) from services or repositories; the central error middleware turns it into the response. Controllers never write error JSON themselves.
+- Anything that is not an `AppError` becomes `500` with code `INTERNAL_ERROR`, without leaking internals.
+- Tests for error cases assert the full body in this shape, not just the status.
+
 ## Database
 
 PostgreSQL runs in Docker (`docker-compose.yml` at the repo root):
