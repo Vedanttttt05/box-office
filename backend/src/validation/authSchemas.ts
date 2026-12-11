@@ -15,3 +15,14 @@ export const registerSchema = z.object({
 });
 
 export type RegisterInput = z.infer<typeof registerSchema>;
+
+/**
+ * Body of POST /api/auth/login. Only checks presence: format and length rules
+ * belong to registration, and a wrong value should simply fail as bad credentials.
+ */
+export const loginSchema = z.object({
+  email: z.string({ error: "Email is required" }).min(1, "Email is required"),
+  password: z.string({ error: "Password is required" }).min(1, "Password is required"),
+});
+
+export type LoginInput = z.infer<typeof loginSchema>;
