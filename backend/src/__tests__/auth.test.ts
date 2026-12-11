@@ -38,6 +38,23 @@ describe("POST /api/auth/register", () => {
     expect(stored).not.toBeNull();
     expect(stored!.passwordHash).not.toBe(alice.password);
   });
+
+  it("rejects an email that is already registered with 409 and keeps the original account", async () => {
+    await request(app).post("/api/auth/register").send(alice);
+
+    const res = await request(app)
+      .post("/api/auth/register")
+      .send({ ...alice, name: "Impostor" });
+
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({
+      error: { code: "EMAIL_TAKEN", message: "Email is already registered" },
+    });
+
+    const users = await prisma.user.findMany({ where: { email: alice.email } });
+    expect(users).toHaveLength(1);
+    expect(users[0].name).toBe("Alice");
+  });
 });
 
 describe("POST /api/auth/login", () => {
@@ -66,6 +83,8 @@ describe("POST /api/auth/login", () => {
       .send({ email: alice.email, password: "wrong-password" });
 
     expect(res.status).toBe(401);
-    expect(res.body.token).toBeUndefined();
+    expect(res.body).toEqual({
+      error: { code: "INVALID_CREDENTIALS", message: "Invalid email or password" },
+    });
   });
 });
