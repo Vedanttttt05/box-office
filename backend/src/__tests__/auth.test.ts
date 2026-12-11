@@ -1,9 +1,15 @@
 import request from "supertest";
+import jwt from "jsonwebtoken";
 import app from "../app";
 import { prisma } from "../lib/prisma";
 
 /** A JWT is three base64url segments separated by dots. */
 const JWT_SHAPE = /^[\w-]+\.[\w-]+\.[\w-]+$/;
+
+/** Verifies a token with the app's secret and returns its claims. */
+function decodeToken(token: string): jwt.JwtPayload {
+  return jwt.verify(token, process.env.JWT_SECRET!) as jwt.JwtPayload;
+}
 
 const alice = { name: "Alice", email: "alice@example.com", password: "s3cret-pass" };
 
@@ -37,6 +43,27 @@ describe("POST /api/auth/register", () => {
     const stored = await prisma.user.findUnique({ where: { email: alice.email } });
     expect(stored).not.toBeNull();
     expect(stored!.passwordHash).not.toBe(alice.password);
+  });
+
+  it("issues a token signed with the app secret that carries the user's id and role", async () => {
+    const res = await request(app).post("/api/auth/register").send(alice);
+
+    const claims = decodeToken(res.body.token);
+    expect(claims.sub).toBe(res.body.user.id);
+    expect(claims.role).toBe("USER");
+  });
+
+  it("ignores a role sent in the body and still creates a USER", async () => {
+    const res = await request(app)
+      .post("/api/auth/register")
+      .send({ ...alice, role: "ADMIN" });
+
+    expect(res.status).toBe(201);
+    expect(res.body.user.role).toBe("USER");
+    expect(decodeToken(res.body.token).role).toBe("USER");
+
+    const stored = await prisma.user.findUnique({ where: { email: alice.email } });
+    expect(stored!.role).toBe("USER");
   });
 
   it("rejects an email that is already registered with 409 and keeps the original account", async () => {
@@ -177,6 +204,16 @@ describe("POST /api/auth/login", () => {
     expect(res.body).toEqual({
       error: { code: "INVALID_CREDENTIALS", message: "Invalid email or password" },
     });
+  });
+
+  it("issues a token that carries the user's id and role", async () => {
+    const res = await request(app)
+      .post("/api/auth/login")
+      .send({ email: alice.email, password: alice.password });
+
+    const claims = decodeToken(res.body.token);
+    expect(claims.sub).toBe(res.body.user.id);
+    expect(claims.role).toBe("USER");
   });
 
   it("accepts the email in any letter case", async () => {
