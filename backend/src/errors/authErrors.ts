@@ -7,6 +7,20 @@ export class EmailTakenError extends AppError {
   }
 }
 
+/** A protected route was called without a Bearer token. */
+export class AuthRequiredError extends AppError {
+  constructor() {
+    super(401, "AUTH_REQUIRED", "Authentication required");
+  }
+}
+
+/** A Bearer token was sent but is malformed, wrongly signed or expired. */
+export class InvalidTokenError extends AppError {
+  constructor() {
+    super(401, "INVALID_TOKEN", "Invalid or expired token");
+  }
+}
+
 /** An email/password pair does not match a stored user. */
 export class InvalidCredentialsError extends AppError {
   constructor() {
