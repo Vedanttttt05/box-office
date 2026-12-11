@@ -55,6 +55,23 @@ describe("POST /api/auth/register", () => {
     expect(users).toHaveLength(1);
     expect(users[0].name).toBe("Alice");
   });
+
+  it("lets only one of several simultaneous registrations for the same email succeed", async () => {
+    const attempts = 5;
+
+    const responses = await Promise.all(
+      Array.from({ length: attempts }, () => request(app).post("/api/auth/register").send(alice)),
+    );
+
+    const statuses = responses.map((res) => res.status).sort();
+    expect(statuses).toEqual([201, 409, 409, 409, 409]);
+    for (const res of responses.filter((r) => r.status === 409)) {
+      expect(res.body).toEqual({
+        error: { code: "EMAIL_TAKEN", message: "Email is already registered" },
+      });
+    }
+    expect(await prisma.user.count({ where: { email: alice.email } })).toBe(1);
+  });
 });
 
 describe("POST /api/auth/login", () => {
