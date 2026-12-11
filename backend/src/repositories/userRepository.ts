@@ -1,5 +1,9 @@
 import { prisma } from "../lib/prisma";
-import type { User } from "../generated/prisma/client";
+import { Prisma, type User } from "../generated/prisma/client";
+import { EmailTakenError } from "../errors/authErrors";
+
+/** Prisma's error code for a unique constraint violation. */
+const UNIQUE_VIOLATION = "P2002";
 
 /** Data needed to persist a new user; the password must already be hashed. */
 export interface NewUser {
@@ -14,7 +18,20 @@ export const userRepository = {
     return prisma.user.findUnique({ where: { email } });
   },
 
-  create(data: NewUser): Promise<User> {
-    return prisma.user.create({ data });
+  /**
+   * Relies on the database's unique index on email, so two simultaneous
+   * registrations with the same address cannot both succeed.
+   * @throws EmailTakenError when the email is already in use.
+   */
+  async create(data: NewUser): Promise<User> {
+    try {
+      return await prisma.user.create({ data });
+    } catch (err) {
+      // email is the only unique column a caller supplies (id is generated).
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === UNIQUE_VIOLATION) {
+        throw new EmailTakenError();
+      }
+      throw err;
+    }
   },
 };

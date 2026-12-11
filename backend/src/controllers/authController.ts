@@ -1,7 +1,10 @@
 import type { Request, Response } from "express";
-import { authService, InvalidCredentialsError } from "../services/authService";
+import { authService } from "../services/authService";
 
-/** Translates HTTP requests into auth service calls and results into responses. */
+/**
+ * Translates HTTP requests into auth service calls and results into responses.
+ * Errors propagate to the central error middleware (Express 5 forwards async rejections).
+ */
 export const authController = {
   async register(req: Request, res: Response): Promise<void> {
     const { name, email, password } = req.body;
@@ -11,15 +14,7 @@ export const authController = {
 
   async login(req: Request, res: Response): Promise<void> {
     const { email, password } = req.body;
-    try {
-      const result = await authService.login(email, password);
-      res.status(200).json(result);
-    } catch (err) {
-      if (err instanceof InvalidCredentialsError) {
-        res.status(401).json({ error: err.message });
-        return;
-      }
-      throw err;
-    }
+    const result = await authService.login(email, password);
+    res.status(200).json(result);
   },
 };

@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import type { User } from "../generated/prisma/client";
 import { userRepository } from "../repositories/userRepository";
+import { InvalidCredentialsError } from "../errors/authErrors";
 
 const SALT_ROUNDS = 10;
 const TOKEN_TTL = "1d";
@@ -13,14 +14,6 @@ export type PublicUser = Pick<User, "id" | "name" | "email" | "role">;
 export interface AuthResult {
   token: string;
   user: PublicUser;
-}
-
-/** Thrown when an email/password pair does not match a stored user. */
-export class InvalidCredentialsError extends Error {
-  constructor() {
-    super("Invalid email or password");
-    this.name = "InvalidCredentialsError";
-  }
 }
 
 /** Signs a token identifying the user and their role. */
@@ -40,6 +33,7 @@ function toAuthResult(user: User): AuthResult {
 
 /** Business rules for creating accounts and signing users in. */
 export const authService = {
+  /** @throws EmailTakenError when the email is already registered. */
   async register(name: string, email: string, password: string): Promise<AuthResult> {
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
     const user = await userRepository.create({ name, email, passwordHash });
