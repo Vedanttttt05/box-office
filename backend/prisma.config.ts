@@ -7,6 +7,8 @@ export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: {
     path: "prisma/migrations",
+    // Creates the admin account from ADMIN_EMAIL / ADMIN_PASSWORD in .env.
+    seed: "ts-node src/seed/index.ts",
   },
   datasource: {
     url: process.env["DATABASE_URL"],

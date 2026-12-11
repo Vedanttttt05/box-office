@@ -1,13 +1,13 @@
 import { z } from "zod";
 
-const MIN_PASSWORD_LENGTH = 8;
+export const MIN_PASSWORD_LENGTH = 8;
 const INVALID_EMAIL = "Email must be a valid email address";
 
 /**
  * Emails are stored and looked up trimmed and lowercased, so
  * " Alice@Example.com" and "alice@example.com" are the same account.
  */
-const normalizedEmail = (message: string) => z.string({ error: message }).trim().toLowerCase();
+export const normalizedEmail = (message: string) => z.string({ error: message }).trim().toLowerCase();
 
 /**
  * Body of POST /api/auth/register. Fields are checked in order,

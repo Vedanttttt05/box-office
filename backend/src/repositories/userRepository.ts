@@ -19,6 +19,18 @@ export const userRepository = {
   },
 
   /**
+   * Creates the user as an ADMIN, or promotes the existing user with that email
+   * and replaces their password. The existing user's name is left as it was.
+   */
+  upsertAdmin(data: NewUser): Promise<User> {
+    return prisma.user.upsert({
+      where: { email: data.email },
+      create: { ...data, role: "ADMIN" },
+      update: { role: "ADMIN", passwordHash: data.passwordHash },
+    });
+  },
+
+  /**
    * Relies on the database's unique index on email, so two simultaneous
    * registrations with the same address cannot both succeed.
    * @throws EmailTakenError when the email is already in use.
