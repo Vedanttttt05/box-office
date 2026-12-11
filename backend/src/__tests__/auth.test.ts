@@ -56,6 +56,41 @@ describe("POST /api/auth/register", () => {
     expect(users[0].name).toBe("Alice");
   });
 
+  describe("email normalization", () => {
+    it("stores and returns the email in lowercase", async () => {
+      const res = await request(app)
+        .post("/api/auth/register")
+        .send({ ...alice, email: "Alice@Example.COM" });
+
+      expect(res.status).toBe(201);
+      expect(res.body.user.email).toBe("alice@example.com");
+      expect(await prisma.user.findUnique({ where: { email: "alice@example.com" } })).not.toBeNull();
+    });
+
+    it("trims surrounding whitespace from the email", async () => {
+      const res = await request(app)
+        .post("/api/auth/register")
+        .send({ ...alice, email: "  alice@example.com  " });
+
+      expect(res.status).toBe(201);
+      expect(res.body.user.email).toBe("alice@example.com");
+    });
+
+    it("treats an email differing only in case as already registered", async () => {
+      await request(app).post("/api/auth/register").send(alice);
+
+      const res = await request(app)
+        .post("/api/auth/register")
+        .send({ ...alice, email: "ALICE@example.com" });
+
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual({
+        error: { code: "EMAIL_TAKEN", message: "Email is already registered" },
+      });
+      expect(await prisma.user.count()).toBe(1);
+    });
+  });
+
   it("lets only one of several simultaneous registrations for the same email succeed", async () => {
     const attempts = 5;
 
@@ -142,6 +177,24 @@ describe("POST /api/auth/login", () => {
     expect(res.body).toEqual({
       error: { code: "INVALID_CREDENTIALS", message: "Invalid email or password" },
     });
+  });
+
+  it("accepts the email in any letter case", async () => {
+    const res = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "ALICE@Example.Com", password: alice.password });
+
+    expect(res.status).toBe(200);
+    expect(res.body.user.email).toBe("alice@example.com");
+  });
+
+  it("ignores whitespace around the email", async () => {
+    const res = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "  alice@example.com  ", password: alice.password });
+
+    expect(res.status).toBe(200);
+    expect(res.body.user.email).toBe("alice@example.com");
   });
 
   it("rejects an email that has no account with the same 401 as a wrong password", async () => {
