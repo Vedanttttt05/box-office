@@ -1,10 +1,9 @@
-import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import type { User } from "../generated/prisma/client";
 import { userRepository } from "../repositories/userRepository";
 import { InvalidCredentialsError } from "../errors/authErrors";
+import { hashPassword, verifyPassword } from "../lib/password";
 
-const SALT_ROUNDS = 10;
 const TOKEN_TTL = "1d";
 
 /** The user as the API exposes it: never includes the password hash. */
@@ -35,7 +34,7 @@ function toAuthResult(user: User): AuthResult {
 export const authService = {
   /** @throws EmailTakenError when the email is already registered. */
   async register(name: string, email: string, password: string): Promise<AuthResult> {
-    const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
+    const passwordHash = await hashPassword(password);
     const user = await userRepository.create({ name, email, passwordHash });
     return toAuthResult(user);
   },
@@ -43,7 +42,7 @@ export const authService = {
   /** @throws InvalidCredentialsError when the email is unknown or the password is wrong. */
   async login(email: string, password: string): Promise<AuthResult> {
     const user = await userRepository.findByEmail(email);
-    if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+    if (!user || !(await verifyPassword(password, user.passwordHash))) {
       throw new InvalidCredentialsError();
     }
     return toAuthResult(user);

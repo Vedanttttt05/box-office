@@ -1,5 +1,5 @@
-import bcrypt from "bcryptjs";
 import { z } from "zod";
+import { hashPassword } from "../lib/password";
 import { userRepository } from "../repositories/userRepository";
 import { MIN_PASSWORD_LENGTH, normalizedEmail } from "../validation/authSchemas";
 
@@ -34,7 +34,7 @@ export async function seedAdmin(env: Record<string, string | undefined>): Promis
   }
 
   const { ADMIN_EMAIL: email, ADMIN_PASSWORD: password, ADMIN_NAME: name } = parsed.data;
-  const passwordHash = await bcrypt.hash(password, 10);
+  const passwordHash = await hashPassword(password);
   const admin = await userRepository.upsertAdmin({ name, email, passwordHash });
   return { email: admin.email };
 }
