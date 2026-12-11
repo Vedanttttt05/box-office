@@ -72,6 +72,45 @@ describe("POST /api/auth/register", () => {
     }
     expect(await prisma.user.count({ where: { email: alice.email } })).toBe(1);
   });
+
+  describe("input validation", () => {
+    const { name: _omitted, ...aliceWithoutName } = alice;
+
+    it.each([
+      ["the name is missing", aliceWithoutName, "Name is required"],
+      ["the name is only whitespace", { ...alice, name: "   " }, "Name is required"],
+      ["the body is an empty object", {}, "Name is required"],
+      ["the email is not a valid address", { ...alice, email: "not-an-email" }, "Email must be a valid email address"],
+      ["the password is under 8 characters", { ...alice, password: "short12" }, "Password must be at least 8 characters"],
+      ["the password is empty", { ...alice, password: "" }, "Password must be at least 8 characters"],
+    ])("rejects with 400 when %s and creates no user", async (_case, body, message) => {
+      const res = await request(app).post("/api/auth/register").send(body);
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: { code: "VALIDATION_ERROR", message } });
+      expect(await prisma.user.count()).toBe(0);
+    });
+
+    it("rejects a request with no body at all with 400", async () => {
+      const res = await request(app).post("/api/auth/register");
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: { code: "VALIDATION_ERROR", message: "Name is required" } });
+      expect(await prisma.user.count()).toBe(0);
+    });
+
+    it("rejects a malformed JSON body with 400, not 500", async () => {
+      const res = await request(app)
+        .post("/api/auth/register")
+        .set("Content-Type", "application/json")
+        .send('{"name": "Alice", "email": ');
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({
+        error: { code: "MALFORMED_JSON", message: "Request body is not valid JSON" },
+      });
+    });
+  });
 });
 
 describe("POST /api/auth/login", () => {
