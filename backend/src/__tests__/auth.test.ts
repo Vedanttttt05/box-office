@@ -1,0 +1,71 @@
+import request from "supertest";
+import app from "../app";
+import { prisma } from "../lib/prisma";
+
+/** A JWT is three base64url segments separated by dots. */
+const JWT_SHAPE = /^[\w-]+\.[\w-]+\.[\w-]+$/;
+
+const alice = { name: "Alice", email: "alice@example.com", password: "s3cret-pass" };
+
+beforeEach(async () => {
+  // Bookings reference users, so clear them first.
+  await prisma.booking.deleteMany();
+  await prisma.user.deleteMany();
+});
+
+afterAll(async () => {
+  await prisma.$disconnect();
+});
+
+describe("POST /api/auth/register", () => {
+  it("creates a USER account and returns it with a token, without the password", async () => {
+    const res = await request(app).post("/api/auth/register").send(alice);
+
+    expect(res.status).toBe(201);
+    expect(res.body.token).toMatch(JWT_SHAPE);
+    expect(res.body.user).toEqual({
+      id: expect.any(String),
+      name: "Alice",
+      email: "alice@example.com",
+      role: "USER",
+    });
+  });
+
+  it("stores a hash of the password, never the plain text", async () => {
+    await request(app).post("/api/auth/register").send(alice);
+
+    const stored = await prisma.user.findUnique({ where: { email: alice.email } });
+    expect(stored).not.toBeNull();
+    expect(stored!.passwordHash).not.toBe(alice.password);
+  });
+});
+
+describe("POST /api/auth/login", () => {
+  beforeEach(async () => {
+    await request(app).post("/api/auth/register").send(alice);
+  });
+
+  it("returns a token and the user for valid credentials", async () => {
+    const res = await request(app)
+      .post("/api/auth/login")
+      .send({ email: alice.email, password: alice.password });
+
+    expect(res.status).toBe(200);
+    expect(res.body.token).toMatch(JWT_SHAPE);
+    expect(res.body.user).toEqual({
+      id: expect.any(String),
+      name: "Alice",
+      email: "alice@example.com",
+      role: "USER",
+    });
+  });
+
+  it("rejects a wrong password with 401", async () => {
+    const res = await request(app)
+      .post("/api/auth/login")
+      .send({ email: alice.email, password: "wrong-password" });
+
+    expect(res.status).toBe(401);
+    expect(res.body.token).toBeUndefined();
+  });
+});
