@@ -1,4 +1,6 @@
 {
+  // Editor and type-check config: covers source and tests.
+  // The production build uses tsconfig.build.json, which leaves tests out.
   "compilerOptions": {
     "target": "ES2020",
     "module": "commonjs",
@@ -6,8 +8,9 @@
     "outDir": "dist",
     "strict": true,
     "esModuleInterop": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["node", "jest"]
   },
-  "include": ["src"],
-  "exclude": ["src/**/__tests__/**", "src/**/*.test.ts"]
+  "include": ["src"]
 }

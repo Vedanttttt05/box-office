@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "dev": "ts-node-dev --respawn src/server.ts",
-    "build": "prisma generate && tsc",
+    "build": "prisma generate && tsc -p tsconfig.build.json",
+    "typecheck": "tsc",
     "start": "node dist/server.js",
     "db:up": "docker compose -f ../docker-compose.yml up -d --wait",
     "db:down": "docker compose -f ../docker-compose.yml down",

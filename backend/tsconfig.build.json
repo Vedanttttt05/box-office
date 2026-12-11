@@ -1,0 +1,9 @@
+{
+  // Production build: emits only application code into dist/.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "types": ["node"]
+  },
+  "exclude": ["src/**/__tests__/**", "src/**/*.test.ts"]
+}
