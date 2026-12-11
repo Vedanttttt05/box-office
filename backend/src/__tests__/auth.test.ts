@@ -143,4 +143,26 @@ describe("POST /api/auth/login", () => {
       error: { code: "INVALID_CREDENTIALS", message: "Invalid email or password" },
     });
   });
+
+  describe("input validation", () => {
+    it.each([
+      ["the email is missing", { password: alice.password }, "Email is required"],
+      ["the email is empty", { email: "", password: alice.password }, "Email is required"],
+      ["the password is missing", { email: alice.email }, "Password is required"],
+      ["the password is empty", { email: alice.email, password: "" }, "Password is required"],
+      ["the body is an empty object", {}, "Email is required"],
+    ])("rejects with 400 when %s", async (_case, body, message) => {
+      const res = await request(app).post("/api/auth/login").send(body);
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: { code: "VALIDATION_ERROR", message } });
+    });
+
+    it("rejects a request with no body at all with 400", async () => {
+      const res = await request(app).post("/api/auth/login");
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: { code: "VALIDATION_ERROR", message: "Email is required" } });
+    });
+  });
 });
