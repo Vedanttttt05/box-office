@@ -144,6 +144,17 @@ describe("POST /api/auth/login", () => {
     });
   });
 
+  it("rejects an email that has no account with the same 401 as a wrong password", async () => {
+    const res = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "nobody@example.com", password: alice.password });
+
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({
+      error: { code: "INVALID_CREDENTIALS", message: "Invalid email or password" },
+    });
+  });
+
   describe("input validation", () => {
     it.each([
       ["the email is missing", { password: alice.password }, "Email is required"],
