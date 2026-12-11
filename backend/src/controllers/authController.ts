@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { authService } from "../services/authService";
+import type { RegisterInput } from "../validation/authSchemas";
 
 /**
  * Translates HTTP requests into auth service calls and results into responses.
@@ -7,7 +8,8 @@ import { authService } from "../services/authService";
  */
 export const authController = {
   async register(req: Request, res: Response): Promise<void> {
-    const { name, email, password } = req.body;
+    // Already checked by validateBody(registerSchema) in the route.
+    const { name, email, password } = req.body as RegisterInput;
     const result = await authService.register(name, email, password);
     res.status(201).json(result);
   },
