@@ -90,6 +90,7 @@ describe("POST /api/events", () => {
     const PAST_START = "Start time must be in the future";
     const BAD_PRICE = "Price must be a number of 0 or more";
     const PRICE_PRECISION = "Price must have at most 2 decimal places";
+    const PRICE_TOO_HIGH = "Price must not exceed 99999999.99";
     const BAD_SEATS = "Seats available must be a whole number of at least 1";
 
     /** rockNight with one field removed. */
@@ -114,6 +115,7 @@ describe("POST /api/events", () => {
       ["the price is negative", { ...rockNight, price: -1 }, BAD_PRICE],
       ["the price is a string", { ...rockNight, price: "100" }, BAD_PRICE],
       ["the price has more than 2 decimal places", { ...rockNight, price: 10.999 }, PRICE_PRECISION],
+      ["the price is above the maximum", { ...rockNight, price: 100_000_000 }, PRICE_TOO_HIGH],
       ["the seats are missing", without("seatsAvailable"), BAD_SEATS],
       ["the seats are negative", { ...rockNight, seatsAvailable: -5 }, BAD_SEATS],
       ["the seats are zero", { ...rockNight, seatsAvailable: 0 }, BAD_SEATS],
@@ -148,6 +150,16 @@ describe("POST /api/events", () => {
 
       expect(res.status).toBe(201);
       expect(res.body.price).toBe(0);
+    });
+
+    it("accepts the maximum price the database can store", async () => {
+      const res = await request(app)
+        .post("/api/events")
+        .set("Authorization", `Bearer ${tokenFor("ADMIN")}`)
+        .send({ ...rockNight, price: 99_999_999.99 });
+
+      expect(res.status).toBe(201);
+      expect(res.body.price).toBe(99_999_999.99);
     });
   });
 
