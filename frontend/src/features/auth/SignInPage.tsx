@@ -11,7 +11,7 @@ import { PasswordField } from "../../components/PasswordField";
 import { Spinner } from "../../components/Spinner";
 import { TextField } from "../../components/TextField";
 import { TextLink } from "../../components/TextLink";
-import { fieldErrorsOf, useFormState } from "../../lib/forms";
+import { useFormState } from "../../lib/forms";
 import { AuthLayout } from "./AuthLayout";
 
 /** Like the backend's loginSchema: only presence is checked; a wrong value fails as bad credentials. */
@@ -35,12 +35,10 @@ export function SignInPage() {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const parsed = signInSchema.safeParse(form.values);
-    if (!parsed.success) {
-      form.setErrors(fieldErrorsOf(parsed.error));
-      return;
+    const credentials = form.validate(signInSchema, event.currentTarget);
+    if (credentials) {
+      signInRequest.mutate(credentials);
     }
-    signInRequest.mutate(parsed.data);
   }
 
   return (
