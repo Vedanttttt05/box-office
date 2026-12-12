@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router";
 import { Button } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
 import { LoadError } from "../../components/LoadError";
+import { CategoryFilter } from "./CategoryFilter";
 import { EventListSkeleton } from "./EventListSkeleton";
 import { EventRow } from "./EventRow";
 import { filtersFrom, type EventFilters } from "./filters";
@@ -37,9 +38,12 @@ export function EventsPage() {
   const searchRef = useRef<HTMLInputElement>(null);
   useSlashToFocus(searchRef);
 
-  // Typing replaces the history entry, so Back leaves the page instead of undoing keystrokes.
+  /**
+   * Sets one filter in the address. Typing replaces the history entry, so Back
+   * leaves the page instead of undoing keystrokes; choosing a category adds one.
+   */
   const setFilter = useCallback(
-    (key: keyof EventFilters, value: string) =>
+    (key: keyof EventFilters, value: string | undefined, { replace = false } = {}) =>
       setParams(
         (current) => {
           const next = new URLSearchParams(current);
@@ -50,12 +54,12 @@ export function EventsPage() {
           }
           return next;
         },
-        { replace: true },
+        { replace },
       ),
     [setParams],
   );
-  const searchName = useCallback((value: string) => setFilter("name", value), [setFilter]);
-  const searchVenue = useCallback((value: string) => setFilter("venue", value), [setFilter]);
+  const searchName = useCallback((value: string) => setFilter("name", value, { replace: true }), [setFilter]);
+  const searchVenue = useCallback((value: string) => setFilter("venue", value, { replace: true }), [setFilter]);
   const clearFilters = () => setParams(new URLSearchParams());
 
   return (
@@ -69,23 +73,26 @@ export function EventsPage() {
         )}
       </div>
 
-      <div role="search" className="mt-8 grid gap-3 sm:mt-10 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <SearchField
-          label="Search events by name"
-          placeholder="Search events"
-          icon="search"
-          value={filters.name ?? ""}
-          onSearch={searchName}
-          shortcut="/"
-          inputRef={searchRef}
-        />
-        <SearchField
-          label="Venue"
-          placeholder="Any venue"
-          icon="venue"
-          value={filters.venue ?? ""}
-          onSearch={searchVenue}
-        />
+      <div role="search" className="mt-8 flex flex-col gap-4 sm:mt-10">
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <SearchField
+            label="Search events by name"
+            placeholder="Search events"
+            icon="search"
+            value={filters.name ?? ""}
+            onSearch={searchName}
+            shortcut="/"
+            inputRef={searchRef}
+          />
+          <SearchField
+            label="Venue"
+            placeholder="Any venue"
+            icon="venue"
+            value={filters.venue ?? ""}
+            onSearch={searchVenue}
+          />
+        </div>
+        <CategoryFilter value={filters.category} onChange={(category) => setFilter("category", category)} />
       </div>
 
       <div className="mt-8">

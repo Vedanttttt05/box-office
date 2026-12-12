@@ -16,3 +16,11 @@ export const CATEGORY_STOCK: Record<Category, string> = {
   SPORTS: "bg-stock-sports",
   THEATRE: "bg-stock-theatre",
 };
+
+/** For filters, where a category stands for many events. */
+export const CATEGORY_PLURALS: Record<Category, string> = {
+  CONCERT: "Concerts",
+  CONFERENCE: "Conferences",
+  SPORTS: "Sports",
+  THEATRE: "Theatre",
+};
