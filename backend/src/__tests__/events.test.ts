@@ -150,4 +150,53 @@ describe("POST /api/events", () => {
       expect(res.body.price).toBe(0);
     });
   });
+
+  describe("event code uniqueness", () => {
+    const CODE_TAKEN = { error: { code: "EVENT_CODE_TAKEN", message: "Event code is already in use" } };
+
+    const createAsAdmin = (body: object) =>
+      request(app).post("/api/events").set("Authorization", `Bearer ${tokenFor("ADMIN")}`).send(body);
+
+    it("rejects a code that is already in use with 409 and keeps the original event", async () => {
+      await createAsAdmin(rockNight);
+
+      const res = await createAsAdmin({ ...rockNight, name: "Impostor Night" });
+
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual(CODE_TAKEN);
+
+      const events = await prisma.event.findMany({ where: { code: rockNight.code } });
+      expect(events).toHaveLength(1);
+      expect(events[0].name).toBe("Rock Night");
+    });
+
+    it("stores and returns the code in uppercase, trimmed", async () => {
+      const res = await createAsAdmin({ ...rockNight, code: "  rock-2027  " });
+
+      expect(res.status).toBe(201);
+      expect(res.body.code).toBe("ROCK-2027");
+      expect(await prisma.event.findUnique({ where: { code: "ROCK-2027" } })).not.toBeNull();
+    });
+
+    it("treats a code differing only in case as already in use", async () => {
+      await createAsAdmin(rockNight);
+
+      const res = await createAsAdmin({ ...rockNight, code: "Rock-2027" });
+
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual(CODE_TAKEN);
+      expect(await prisma.event.count()).toBe(1);
+    });
+
+    it("lets only one of several simultaneous creations with the same code succeed", async () => {
+      const responses = await Promise.all(Array.from({ length: 5 }, () => createAsAdmin(rockNight)));
+
+      const statuses = responses.map((res) => res.status).sort();
+      expect(statuses).toEqual([201, 409, 409, 409, 409]);
+      for (const res of responses.filter((r) => r.status === 409)) {
+        expect(res.body).toEqual(CODE_TAKEN);
+      }
+      expect(await prisma.event.count()).toBe(1);
+    });
+  });
 });
