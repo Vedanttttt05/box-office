@@ -1,14 +1,21 @@
 import request from "supertest";
 import app from "../app";
 import { prisma } from "../lib/prisma";
-import type { Role } from "../generated/prisma/enums";
-import { clearEvents, insertEvent, tokenFor } from "./support/fixtures";
+import type { BookingStatus, Role } from "../generated/prisma/enums";
+import { clearEvents, insertEvent, insertUser, tokenFor } from "./support/fixtures";
 
 /** Sends DELETE /api/events/:id as a signed-in user with the given role. */
 const deleteAs = (role: Role, id: string) =>
   request(app).delete(`/api/events/${id}`).set("Authorization", `Bearer ${tokenFor(role)}`);
 
-beforeEach(clearEvents);
+/** Stores a booking for the event straight into the database, with the given status. */
+const insertBooking = (userId: string, eventId: string, status: BookingStatus) =>
+  prisma.booking.create({ data: { userId, eventId, tickets: 2, totalPrice: 500, status } });
+
+beforeEach(async () => {
+  await clearEvents();
+  await prisma.user.deleteMany();
+});
 
 afterAll(async () => {
   await prisma.$disconnect();
@@ -46,6 +53,42 @@ describe("DELETE /api/events/:id", () => {
       expect(res.status).toBe(404);
       expect(res.body).toEqual({ error: { code: "EVENT_NOT_FOUND", message: "Event not found" } });
       expect(await prisma.event.findMany()).toEqual([existing]);
+    });
+  });
+
+  describe("when the event has bookings", () => {
+    it("refuses with 409 while any booking is still confirmed, and keeps the event and its bookings", async () => {
+      const alice = await insertUser("alice@example.com");
+      const bob = await insertUser("bob@example.com");
+      const event = await insertEvent({ code: "ROCK-2027" });
+      await insertBooking(alice.id, event.id, "CONFIRMED");
+      await insertBooking(bob.id, event.id, "CANCELLED");
+
+      const res = await deleteAs("ADMIN", event.id);
+
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual({
+        error: {
+          code: "EVENT_HAS_CONFIRMED_BOOKINGS",
+          message: "Event has confirmed bookings and cannot be deleted",
+        },
+      });
+      expect(await prisma.event.findUnique({ where: { id: event.id } })).toEqual(event);
+      expect(await prisma.booking.count({ where: { eventId: event.id } })).toBe(2);
+    });
+
+    it("deletes the event, and its bookings, when every booking is cancelled", async () => {
+      const alice = await insertUser("alice@example.com");
+      const bob = await insertUser("bob@example.com");
+      const event = await insertEvent({ code: "ROCK-2027" });
+      await insertBooking(alice.id, event.id, "CANCELLED");
+      await insertBooking(bob.id, event.id, "CANCELLED");
+
+      const res = await deleteAs("ADMIN", event.id);
+
+      expect(res.status).toBe(204);
+      expect(await prisma.event.findUnique({ where: { id: event.id } })).toBeNull();
+      expect(await prisma.booking.count()).toBe(0);
     });
   });
 
