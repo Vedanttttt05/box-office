@@ -61,6 +61,16 @@ export function formValuesOf(event: Event): EventFormValues {
   };
 }
 
+/** A whole number of seats from 1 up to what the API takes; `empty` says what to enter when blank. */
+const seatCount = (empty: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, empty)
+    .regex(/^\d+$/, BAD_SEATS)
+    .transform(Number)
+    .refine((seats) => seats >= 1 && seats <= MAX_SEATS, BAD_SEATS);
+
 /**
  * The backend's rules for an event, field by field in the form's order, with
  * messages that say how to fix each.
@@ -83,14 +93,11 @@ const eventFields = {
     .regex(/^\d+(\.\d{1,2})?$/, BAD_PRICE)
     .transform(Number)
     .refine((price) => price <= MAX_PRICE, `Enter a price up to ${formatPrice(MAX_PRICE)}`),
-  seats: z
-    .string()
-    .trim()
-    .min(1, "Enter how many seats are on sale")
-    .regex(/^\d+$/, BAD_SEATS)
-    .transform(Number)
-    .refine((seats) => seats >= 1 && seats <= MAX_SEATS, BAD_SEATS),
+  seats: seatCount("Enter how many seats are on sale"),
 };
+
+/** The body of POST /api/events/:id/add-seats, from the Add seats form. */
+export const addSeatsSchema = z.object({ seats: seatCount("Enter how many seats to add") });
 
 const eventSchema = z.object(eventFields);
 

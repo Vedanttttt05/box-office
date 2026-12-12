@@ -4,6 +4,7 @@ import type { Event } from "../../api/types";
 import { Drawer } from "../../components/Drawer";
 import { useFormState } from "../../lib/forms";
 import { useToast } from "../../toast/ToastContext";
+import { AddSeatsDialog } from "./AddSeatsDialog";
 import { EventForm } from "./EventForm";
 import { editEventSchema, formValuesOf, showCodeTaken } from "./eventSchemas";
 import { useUpdateEvent } from "./queries";
@@ -11,6 +12,7 @@ import { useUpdateEvent } from "./queries";
 /** One event's actions, in a menu at the end of its row, and the drawers and dialogs they open. */
 export function EventActions({ event }: { event: Event }) {
   const [editing, setEditing] = useState(false);
+  const [addingSeats, setAddingSeats] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   // Set when an item opens a dialog, so the closing menu doesn't pull focus back to its button.
   const openingDialog = useRef(false);
@@ -58,6 +60,12 @@ export function EventActions({ event }: { event: Event }) {
             <MenuItem onSelect={open(setEditing)} icon={<path d="M12.5 4.5 15.5 7.5 7.5 15.5H4.5v-3Z" />}>
               Edit event
             </MenuItem>
+            <MenuItem
+              onSelect={open(setAddingSeats)}
+              icon={<path d="M5.5 10V5.5a1.5 1.5 0 0 1 1.5-1.5h6a1.5 1.5 0 0 1 1.5 1.5V10M3.5 10h13v3.5h-13ZM5.5 13.5V16M14.5 13.5V16" />}
+            >
+              Add seats
+            </MenuItem>
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
@@ -65,6 +73,12 @@ export function EventActions({ event }: { event: Event }) {
       <Dialog.Root open={editing} onOpenChange={setEditing}>
         {/* Rendered only while open, so each opening starts from the event as it is now. */}
         {editing && <EditEventDrawer event={event} onDone={() => setEditing(false)} onCloseAutoFocus={returnFocus} />}
+      </Dialog.Root>
+
+      <Dialog.Root open={addingSeats} onOpenChange={setAddingSeats}>
+        {addingSeats && (
+          <AddSeatsDialog event={event} onDone={() => setAddingSeats(false)} onCloseAutoFocus={returnFocus} />
+        )}
       </Dialog.Root>
     </>
   );

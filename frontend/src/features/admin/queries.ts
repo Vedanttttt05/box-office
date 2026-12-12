@@ -25,3 +25,15 @@ export function useUpdateEvent(eventId: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: eventKeys.all }),
   });
 }
+
+/** POST /api/events/:id/add-seats: puts more of an event's seats on sale. */
+export function useAddSeats(eventId: string) {
+  const request = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (seats: number) =>
+      request<Event>(`/api/events/${eventId}/add-seats`, { method: "POST", body: { seats } }),
+    // Every list shows the seats left; waited for, so the table has the new count as the dialog closes.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: eventKeys.all }),
+  });
+}
