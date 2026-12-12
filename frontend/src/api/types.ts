@@ -51,6 +51,9 @@ export interface Booking {
 /** An event as POST /api/events takes it: everything but the id the server gives it. */
 export type NewEvent = Omit<Event, "id">;
 
+/** The body of PUT /api/events/:id: only the fields to change. */
+export type EventUpdate = Partial<NewEvent>;
+
 /**
  * One of the user's own bookings, as GET /api/bookings/me lists them. Mirrors
  * MyBooking in backend/src/services/bookingService.ts: the event comes without

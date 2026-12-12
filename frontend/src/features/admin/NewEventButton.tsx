@@ -1,15 +1,11 @@
 import { Dialog } from "radix-ui";
 import { useState, type FormEvent } from "react";
-import { ApiError } from "../../api/client";
-import { messageFor } from "../../api/errorMessages";
 import { Button } from "../../components/Button";
 import { Drawer } from "../../components/Drawer";
-import { FormAlert } from "../../components/FormAlert";
-import { Spinner } from "../../components/Spinner";
-import { focusField, useFormState } from "../../lib/forms";
+import { useFormState } from "../../lib/forms";
 import { useToast } from "../../toast/ToastContext";
-import { EventFields } from "./EventFields";
-import { EMPTY_EVENT, newEventSchema } from "./eventForm";
+import { EventForm } from "./EventForm";
+import { EMPTY_EVENT, newEventSchema, showCodeTaken } from "./eventSchemas";
 import { useCreateEvent } from "./queries";
 
 /** "New event", and the drawer it opens to put one on sale. */
@@ -36,8 +32,6 @@ function NewEventDrawer({ onCreated }: { onCreated: () => void }) {
   const form = useFormState(EMPTY_EVENT);
   const create = useCreateEvent();
   const toast = useToast();
-  // A taken code is shown on the code field, so it needs no alert of its own.
-  const codeTaken = create.error instanceof ApiError && create.error.code === "EVENT_CODE_TAKEN";
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -51,43 +45,20 @@ function NewEventDrawer({ onCreated }: { onCreated: () => void }) {
         toast("Event created");
         onCreated();
       },
-      onError: (error) => {
-        if (error instanceof ApiError && error.code === "EVENT_CODE_TAKEN") {
-          form.setErrors({ code: "Another event already uses this code" });
-          focusField(formElement, "code");
-        }
-      },
+      onError: (error) => showCodeTaken(error, form, formElement),
     });
   }
 
   return (
     <Drawer title="New event" description="It goes on sale as soon as it’s created." busy={create.isPending}>
-      <form noValidate onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-        <div className="flex-1 overflow-y-auto px-6 py-6 sm:px-8">
-          {create.isError && !codeTaken && (
-            <div className="mb-6">
-              <FormAlert>{messageFor(create.error)}</FormAlert>
-            </div>
-          )}
-          <EventFields form={form} />
-        </div>
-        <footer className="flex justify-end gap-3 border-t border-rule px-6 py-4 sm:px-8">
-          <Dialog.Close asChild>
-            <Button variant="quiet" disabled={create.isPending}>
-              Cancel
-            </Button>
-          </Dialog.Close>
-          <Button type="submit" disabled={create.isPending}>
-            {create.isPending ? (
-              <>
-                <Spinner /> Creating…
-              </>
-            ) : (
-              "Create event"
-            )}
-          </Button>
-        </footer>
-      </form>
+      <EventForm
+        form={form}
+        submitLabel="Create event"
+        pendingLabel="Creating…"
+        pending={create.isPending}
+        error={create.error}
+        onSubmit={handleSubmit}
+      />
     </Drawer>
   );
 }

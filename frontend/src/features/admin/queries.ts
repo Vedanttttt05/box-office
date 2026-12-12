@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { Event, NewEvent } from "../../api/types";
+import type { Event, EventUpdate, NewEvent } from "../../api/types";
 import { useApi } from "../../api/useApi";
 import { eventKeys } from "../events/queries";
 
@@ -10,6 +10,18 @@ export function useCreateEvent() {
   return useMutation({
     mutationFn: (event: NewEvent) => request<Event>("/api/events", { method: "POST", body: event }),
     // Every list should now include it. Waited for, so it's in the table as the form closes.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: eventKeys.all }),
+  });
+}
+
+/** PUT /api/events/:id: changes some of an event's details. */
+export function useUpdateEvent(eventId: string) {
+  const request = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (changes: EventUpdate) =>
+      request<Event>(`/api/events/${eventId}`, { method: "PUT", body: changes }),
+    // Every list shows the event; waited for, so the table has the change as the form closes.
     onSuccess: () => queryClient.invalidateQueries({ queryKey: eventKeys.all }),
   });
 }

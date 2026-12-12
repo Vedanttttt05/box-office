@@ -1,6 +1,7 @@
 import type { Event } from "../../api/types";
 import { CategoryTag } from "../../components/CategoryTag";
 import { dateParts, FEW_SEATS, formatPrice } from "../../lib/format";
+import { EventActions } from "./EventActions";
 
 const HEADER = "px-5 py-3 text-sm font-semibold text-ink-soft whitespace-nowrap";
 const CELL = "px-5 py-4 align-middle";
@@ -30,6 +31,9 @@ export function EventsTable({ events }: { events: Event[] }) {
             </th>
             <th scope="col" className={`${HEADER} text-right`}>
               Seats left
+            </th>
+            <th scope="col" className="w-px px-3 py-3">
+              <span className="sr-only">Actions</span>
             </th>
           </tr>
         </thead>
@@ -72,6 +76,9 @@ function EventTableRow({ event }: { event: Event }) {
             {event.seatsAvailable.toLocaleString("en-IN")}
           </span>
         )}
+      </td>
+      <td className="px-3 py-4 text-right">
+        <EventActions event={event} />
       </td>
     </tr>
   );

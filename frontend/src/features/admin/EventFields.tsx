@@ -2,7 +2,7 @@ import { useId, type ChangeEvent } from "react";
 import { TextField } from "../../components/TextField";
 import { CATEGORIES, CATEGORY_LABELS, CATEGORY_STOCK } from "../../lib/categories";
 import type { FormState } from "../../lib/forms";
-import type { EventFormValues } from "./eventForm";
+import type { EventFormValues } from "./eventSchemas";
 
 interface EventFieldsProps {
   form: FormState<EventFormValues>;

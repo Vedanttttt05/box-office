@@ -6,6 +6,8 @@ interface DrawerProps {
   description: string;
   /** While true the drawer can't be dismissed, because a request it started is still running. */
   busy?: boolean;
+  /** Called as the drawer closes; preventing its default stops focus returning to the trigger. */
+  onCloseAutoFocus?: (event: Event) => void;
   children: ReactNode;
 }
 
@@ -15,7 +17,7 @@ interface DrawerProps {
  * a stray click can't throw away what's been typed; Escape, Cancel and the close
  * button shut it.
  */
-export function Drawer({ title, description, busy = false, children }: DrawerProps) {
+export function Drawer({ title, description, busy = false, onCloseAutoFocus, children }: DrawerProps) {
   const content = useRef<HTMLDivElement>(null);
 
   return (
@@ -37,6 +39,7 @@ export function Drawer({ title, description, busy = false, children }: DrawerPro
           }
         }}
         onInteractOutside={(event) => event.preventDefault()}
+        onCloseAutoFocus={onCloseAutoFocus}
         className="fixed inset-y-0 right-0 z-50 flex w-full max-w-xl flex-col bg-paper shadow-float outline-none data-[state=open]:animate-drawer-in"
       >
         <header className="flex items-start justify-between gap-4 border-b border-rule px-6 py-5 sm:px-8 sm:py-6">
