@@ -48,6 +48,20 @@ export const updateEventSchema = createEventSchema
 
 export type UpdateEventInput = z.infer<typeof updateEventSchema>;
 
+/** The largest value an Int (PostgreSQL integer) column can hold. */
+const MAX_INT = 2_147_483_647;
+const BAD_ADDED_SEATS = "Seats must be a whole number of at least 1";
+
+/** Body of POST /api/events/:id/add-seats: how many seats to add. */
+export const addSeatsSchema = z.object({
+  seats: z
+    .int({ error: BAD_ADDED_SEATS })
+    .min(1, BAD_ADDED_SEATS)
+    .max(MAX_INT, `Seats must not exceed ${MAX_INT}`),
+});
+
+export type AddSeatsInput = z.infer<typeof addSeatsSchema>;
+
 /** "YYYY-MM-DD" with no time part. */
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
