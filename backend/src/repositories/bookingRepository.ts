@@ -53,11 +53,24 @@ export const bookingRepository = {
 
   /**
    * Marks the booking as cancelled and gives its tickets back to the event's
-   * seats, in one transaction.
+   * seats, in one transaction, but only while the booking is still confirmed.
+   *
+   * The status is checked by the database in the same statement that changes
+   * it: a competing cancel that already updated the row holds its lock, so
+   * this one waits, then sees CANCELLED and matches no row. A status read
+   * earlier could already be stale.
+   * @returns The cancelled booking, or null when it was no longer confirmed (nothing is written).
    */
-  cancel(id: string): Promise<Booking> {
+  cancelIfConfirmed(id: string): Promise<Booking | null> {
     return prisma.$transaction(async (tx) => {
-      const booking = await tx.booking.update({ where: { id }, data: { status: "CANCELLED" } });
+      const { count } = await tx.booking.updateMany({
+        where: { id, status: "CONFIRMED" },
+        data: { status: "CANCELLED" },
+      });
+      if (count === 0) {
+        return null;
+      }
+      const booking = await tx.booking.findUniqueOrThrow({ where: { id } });
       await tx.event.update({
         where: { id: booking.eventId },
         data: { seatsAvailable: { increment: booking.tickets } },

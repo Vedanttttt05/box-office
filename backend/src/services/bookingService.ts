@@ -127,7 +127,11 @@ export const bookingService = {
     if (existing.event.startsAt <= new Date()) {
       throw new EventAlreadyStartedError();
     }
-    const booking = await bookingRepository.cancel(bookingId);
+    // The status above may be stale by now; the repository re-checks it as it cancels.
+    const booking = await bookingRepository.cancelIfConfirmed(bookingId);
+    if (!booking) {
+      throw new BookingAlreadyCancelledError();
+    }
     return toPublicBooking(booking);
   },
 };
