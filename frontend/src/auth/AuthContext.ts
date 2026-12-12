@@ -12,6 +12,8 @@ export interface AuthState {
   signIn: (result: AuthResult) => void;
   /** Ends the session on purpose. */
   signOut: () => void;
+  /** Ends a session the server no longer accepts; the sign-in screen then says so. */
+  endSession: () => void;
 }
 
 export const AuthContext = createContext<AuthState | null>(null);
