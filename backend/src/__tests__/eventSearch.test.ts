@@ -114,4 +114,27 @@ describe("GET /api/events/search", () => {
       expect(res.body).toEqual([]);
     });
   });
+
+  describe("category filter", () => {
+    beforeEach(async () => {
+      await insertEvent({ code: "JAZZ_GIG", name: "Jazz Evening", category: "CONCERT", startsInDays: 5 });
+      await insertEvent({ code: "ROCK_GIG", name: "Rock Night", category: "CONCERT", startsInDays: 1 });
+      await insertEvent({ code: "ROCK_PLAY", name: "Rock of Ages", category: "THEATRE", startsInDays: 2 });
+      await insertEvent({ code: "OLD_GIG", name: "Rock Reunion", category: "CONCERT", startsInDays: -1 });
+    });
+
+    it("returns only upcoming events in that category, soonest first", async () => {
+      const res = await search({ category: "CONCERT" });
+
+      expect(res.status).toBe(200);
+      expect(codesOf(res)).toEqual(["ROCK_GIG", "JAZZ_GIG"]);
+    });
+
+    it("combines with the name filter", async () => {
+      const res = await search({ category: "CONCERT", name: "rock" });
+
+      expect(res.status).toBe(200);
+      expect(codesOf(res)).toEqual(["ROCK_GIG"]);
+    });
+  });
 });
