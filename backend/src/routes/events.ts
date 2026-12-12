@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { bookingController } from "../controllers/bookingController";
 import { eventController } from "../controllers/eventController";
 import { requireAuth } from "../middleware/requireAuth";
 import { requireRole } from "../middleware/requireRole";
@@ -14,5 +15,6 @@ router.get("/search", requireAuth, validateQuery(searchEventsSchema), eventContr
 router.post("/", requireAuth, requireRole("ADMIN"), validateBody(createEventSchema), eventController.create);
 router.put("/:id", requireAuth, requireRole("ADMIN"), validateBody(updateEventSchema), eventController.update);
 router.delete("/:id", requireAuth, requireRole("ADMIN"), eventController.delete);
+router.post("/:id/book", requireAuth, bookingController.book);
 
 export default router;
