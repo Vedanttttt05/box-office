@@ -3,6 +3,7 @@ import { LoadError } from "../../components/LoadError";
 import { useUpcomingEvents } from "../events/queries";
 import { AdminEventsSkeleton } from "./AdminEventsSkeleton";
 import { EventsTable } from "./EventsTable";
+import { NewEventButton } from "./NewEventButton";
 
 /** Manage events: everything on sale, for admins to look after. */
 export function AdminEventsPage() {
@@ -10,10 +11,15 @@ export function AdminEventsPage() {
 
   return (
     <div className="mx-auto max-w-300 px-6 py-10 sm:py-14">
-      <h1 className="type-poster text-4xl">Manage events</h1>
-      <p className="mt-3 max-w-xl text-ink-soft">
-        Everything on sale, soonest first. Events leave this list once they start.
-      </p>
+      <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
+        <div>
+          <h1 className="type-poster text-4xl">Manage events</h1>
+          <p className="mt-3 max-w-xl text-ink-soft">
+            Everything on sale, soonest first. Events leave this list once they start.
+          </p>
+        </div>
+        <NewEventButton />
+      </div>
 
       <div className="mt-8 sm:mt-10">
         {events.isPending ? (

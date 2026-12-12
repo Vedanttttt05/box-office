@@ -16,6 +16,15 @@ export function fieldErrorsOf(error: z.ZodError): Partial<Record<string, string>
   return errors;
 }
 
+/** Moves focus to the form's field called `name`; for a group of radios, to its first. */
+export function focusField(form: HTMLFormElement, name: string): void {
+  const field = form.elements.namedItem(name);
+  const input = field instanceof RadioNodeList ? field[0] : field;
+  if (input instanceof HTMLElement) {
+    input.focus();
+  }
+}
+
 /**
  * Values and errors of a form of text inputs. `field(name)` gives an input its
  * name, value, error and change handler; changing a field clears its error.
@@ -46,12 +55,14 @@ export function useFormState<T extends Record<string, string>>(initial: T) {
     }
     setErrors(fieldErrorsOf(parsed.error) as FieldErrors<T>);
     const firstField = parsed.error.issues[0]?.path[0];
-    const input = typeof firstField === "string" ? form.elements.namedItem(firstField) : null;
-    if (input instanceof HTMLElement) {
-      input.focus();
+    if (typeof firstField === "string") {
+      focusField(form, firstField);
     }
     return null;
   };
 
   return { values, errors, setErrors, field, validate };
 }
+
+/** What useFormState returns, for components that render part of a form. */
+export type FormState<T extends Record<string, string>> = ReturnType<typeof useFormState<T>>;

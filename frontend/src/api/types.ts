@@ -48,6 +48,9 @@ export interface Booking {
   bookedAt: string;
 }
 
+/** An event as POST /api/events takes it: everything but the id the server gives it. */
+export type NewEvent = Omit<Event, "id">;
+
 /**
  * One of the user's own bookings, as GET /api/bookings/me lists them. Mirrors
  * MyBooking in backend/src/services/bookingService.ts: the event comes without
