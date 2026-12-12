@@ -5,6 +5,7 @@ import { requireAuth } from "../middleware/requireAuth";
 import { requireRole } from "../middleware/requireRole";
 import { validateBody } from "../middleware/validateBody";
 import { validateQuery } from "../middleware/validateQuery";
+import { bookTicketsSchema } from "../validation/bookingSchemas";
 import { createEventSchema, searchEventsSchema, updateEventSchema } from "../validation/eventSchemas";
 
 /** Event endpoints, mounted at /api/events. */
@@ -15,6 +16,6 @@ router.get("/search", requireAuth, validateQuery(searchEventsSchema), eventContr
 router.post("/", requireAuth, requireRole("ADMIN"), validateBody(createEventSchema), eventController.create);
 router.put("/:id", requireAuth, requireRole("ADMIN"), validateBody(updateEventSchema), eventController.update);
 router.delete("/:id", requireAuth, requireRole("ADMIN"), eventController.delete);
-router.post("/:id/book", requireAuth, bookingController.book);
+router.post("/:id/book", requireAuth, validateBody(bookTicketsSchema), bookingController.book);
 
 export default router;
