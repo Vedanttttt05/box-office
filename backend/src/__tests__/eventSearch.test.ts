@@ -258,4 +258,33 @@ describe("GET /api/events/search", () => {
       expect(codesOf(res)).toEqual(["MATCH_EARLY", "MATCH_LATE"]);
     });
   });
+
+  describe("access control", () => {
+    beforeEach(async () => {
+      await insertEvent({ code: "TOMORROW" });
+    });
+
+    it("rejects a request with no token with 401", async () => {
+      const res = await request(app).get("/api/events/search");
+
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual({ error: { code: "AUTH_REQUIRED", message: "Authentication required" } });
+    });
+
+    it("rejects an invalid token with 401", async () => {
+      const res = await request(app).get("/api/events/search").set("Authorization", "Bearer not-a-real-token");
+
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual({ error: { code: "INVALID_TOKEN", message: "Invalid or expired token" } });
+    });
+
+    it("lets an ADMIN search too", async () => {
+      const res = await request(app)
+        .get("/api/events/search")
+        .set("Authorization", `Bearer ${tokenFor("ADMIN")}`);
+
+      expect(res.status).toBe(200);
+      expect(codesOf(res)).toEqual(["TOMORROW"]);
+    });
+  });
 });
