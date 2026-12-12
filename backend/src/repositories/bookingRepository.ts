@@ -22,14 +22,22 @@ export const bookingRepository = {
       if (event.startsAt <= now) {
         throw new EventAlreadyStartedError();
       }
-      // Checked before any write, so a count too large for an Int column never reaches the database.
+      // A first, early refusal. It also keeps a count too large for an Int column
+      // (e.g. 3,000,000,000) away from the database, which would reject it with a 500.
       if (tickets > event.seatsAvailable) {
         throw new NotEnoughSeatsError();
       }
-      await tx.event.update({
-        where: { id: eventId },
+      // The seats read above may be stale by now: another booking can take them in between.
+      // So the seats are re-checked by the database in the same statement that takes them.
+      // A competing booking that already updated the row holds its lock; this one waits,
+      // then sees the updated count and matches no row if the seats are gone.
+      const { count } = await tx.event.updateMany({
+        where: { id: eventId, seatsAvailable: { gte: tickets } },
         data: { seatsAvailable: { decrement: tickets } },
       });
+      if (count === 0) {
+        throw new NotEnoughSeatsError();
+      }
       return tx.booking.create({
         data: { userId, eventId, tickets, totalPrice: event.price.mul(tickets) },
       });
