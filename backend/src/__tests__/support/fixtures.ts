@@ -10,9 +10,29 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 /** ISO 8601 date-time the given number of days from now (negative for the past). */
 export const daysFromNow = (days: number) => new Date(Date.now() + days * DAY_MS).toISOString();
 
-/** Signs a token the way the auth service does, for a user with the given role. */
+/**
+ * Signs a token the way the auth service does, for a user with the given role.
+ * The user id is made up, so use tokenOf for routes that need a stored user.
+ */
 export const tokenFor = (role: Role) =>
   jwt.sign({ sub: `${role.toLowerCase()}-id`, role }, process.env.JWT_SECRET!, { expiresIn: "1h" });
+
+/** A user as far as a token is concerned. */
+export interface TokenUser {
+  id: string;
+  role: Role;
+}
+
+/** Signs a token for a stored user, the way the auth service does. */
+export const tokenOf = (user: TokenUser) =>
+  jwt.sign({ sub: user.id, role: user.role }, process.env.JWT_SECRET!, { expiresIn: "1h" });
+
+/**
+ * Inserts a real USER account straight into the database, for routes that
+ * store a reference to the signed-in user (such as bookings).
+ */
+export const insertUser = (email = "alice@example.com") =>
+  prisma.user.create({ data: { name: "Alice", email, passwordHash: "not-a-real-hash" } });
 
 export interface EventFixture {
   code: string;

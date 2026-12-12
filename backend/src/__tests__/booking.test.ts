@@ -1,19 +1,10 @@
-import jwt from "jsonwebtoken";
 import request from "supertest";
 import app from "../app";
 import { prisma } from "../lib/prisma";
-import { clearEvents, insertEvent, tokenFor } from "./support/fixtures";
-
-/** Inserts a real USER account, since every booking must point at an existing user. */
-const insertUser = (email = "alice@example.com") =>
-  prisma.user.create({ data: { name: "Alice", email, passwordHash: "not-a-real-hash" } });
-
-/** Signs a token for a stored user, the way the auth service does. */
-const tokenOf = (user: { id: string; role: string }) =>
-  jwt.sign({ sub: user.id, role: user.role }, process.env.JWT_SECRET!, { expiresIn: "1h" });
+import { clearEvents, insertEvent, insertUser, tokenFor, tokenOf, type TokenUser } from "./support/fixtures";
 
 /** Sends POST /api/events/:id/book as the given user. */
-const bookAs = (user: { id: string; role: string }, eventId: string, body: object) =>
+const bookAs = (user: TokenUser, eventId: string, body: object) =>
   request(app).post(`/api/events/${eventId}/book`).set("Authorization", `Bearer ${tokenOf(user)}`).send(body);
 
 beforeEach(async () => {
