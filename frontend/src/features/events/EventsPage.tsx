@@ -6,8 +6,9 @@ import { LoadError } from "../../components/LoadError";
 import { CategoryFilter } from "./CategoryFilter";
 import { EventListSkeleton } from "./EventListSkeleton";
 import { EventRow } from "./EventRow";
-import { filtersFrom, type EventFilters } from "./filters";
+import { filtersFrom, type FilterKey } from "./filters";
 import { useEventList } from "./queries";
+import { DateFilter, PriceFilter } from "./RangeFilters";
 import { SearchField } from "./SearchField";
 
 /** Focuses `target` when "/" is pressed anywhere except while typing in a field. */
@@ -32,25 +33,28 @@ function useSlashToFocus(target: RefObject<HTMLInputElement | null>) {
 export function EventsPage() {
   const [params, setParams] = useSearchParams();
   const filters = filtersFrom(params);
-  const filtered = Object.keys(filters).length > 0;
+  const filtered = Object.values(filters).some(Boolean);
   const events = useEventList(filters);
 
   const searchRef = useRef<HTMLInputElement>(null);
   useSlashToFocus(searchRef);
 
   /**
-   * Sets one filter in the address. Typing replaces the history entry, so Back
-   * leaves the page instead of undoing keystrokes; choosing a category adds one.
+   * Sets filters in the address; an empty value removes one. Typed filters
+   * replace the history entry, so Back leaves the page instead of undoing
+   * keystrokes, while choosing a category adds an entry Back can undo.
    */
-  const setFilter = useCallback(
-    (key: keyof EventFilters, value: string | undefined, { replace = false } = {}) =>
+  const setFilters = useCallback(
+    (changes: Partial<Record<FilterKey, string>>, { replace = false } = {}) =>
       setParams(
         (current) => {
           const next = new URLSearchParams(current);
-          if (value) {
-            next.set(key, value);
-          } else {
-            next.delete(key);
+          for (const [key, value] of Object.entries(changes)) {
+            if (value) {
+              next.set(key, value);
+            } else {
+              next.delete(key);
+            }
           }
           return next;
         },
@@ -58,8 +62,17 @@ export function EventsPage() {
       ),
     [setParams],
   );
-  const searchName = useCallback((value: string) => setFilter("name", value, { replace: true }), [setFilter]);
-  const searchVenue = useCallback((value: string) => setFilter("venue", value, { replace: true }), [setFilter]);
+  const searchName = useCallback((name: string) => setFilters({ name }, { replace: true }), [setFilters]);
+  const searchVenue = useCallback((venue: string) => setFilters({ venue }, { replace: true }), [setFilters]);
+  const changeDates = useCallback(
+    (range: { from?: string; to?: string }) => setFilters({ from: range.from, to: range.to }, { replace: true }),
+    [setFilters],
+  );
+  const changePrices = useCallback(
+    (range: { minPrice?: string; maxPrice?: string }) =>
+      setFilters({ minPrice: range.minPrice, maxPrice: range.maxPrice }, { replace: true }),
+    [setFilters],
+  );
   const clearFilters = () => setParams(new URLSearchParams());
 
   return (
@@ -92,7 +105,19 @@ export function EventsPage() {
             onSearch={searchVenue}
           />
         </div>
-        <CategoryFilter value={filters.category} onChange={(category) => setFilter("category", category)} />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          <CategoryFilter value={filters.category} onChange={(category) => setFilters({ category })} />
+          <span aria-hidden="true" className="hidden h-6 w-px bg-rule sm:block" />
+          <div className="flex flex-wrap gap-2">
+            <DateFilter from={filters.from} to={filters.to} onChange={changeDates} />
+            <PriceFilter minPrice={filters.minPrice} maxPrice={filters.maxPrice} onChange={changePrices} />
+          </div>
+          {filtered && events.data?.length !== 0 && (
+            <Button variant="quiet" onClick={clearFilters} className="-ml-1 sm:ml-auto">
+              Clear filters
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="mt-8">
@@ -115,7 +140,7 @@ export function EventsPage() {
                 </Button>
               }
             >
-              Try another name or venue, or clear the filters to see everything that’s on.
+              Try different filters, or clear them to see everything that’s on.
             </EmptyState>
           ) : (
             <EmptyState title="Nothing on sale yet">New events appear here as soon as they’re announced.</EmptyState>

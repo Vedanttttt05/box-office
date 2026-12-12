@@ -6,12 +6,14 @@ export interface TextFieldProps extends Omit<ComponentProps<"input">, "id"> {
   error?: string;
   /** Guidance shown under the field while there is no error. */
   hint?: string;
+  /** Placed inside the field's left edge, e.g. a currency symbol. */
+  leading?: ReactNode;
   /** Placed inside the field's right edge, e.g. a show-password toggle. */
   trailing?: ReactNode;
 }
 
 /** A labelled input whose error or hint is announced as its description. */
-export function TextField({ label, error, hint, trailing, className = "", ...input }: TextFieldProps) {
+export function TextField({ label, error, hint, leading, trailing, className = "", ...input }: TextFieldProps) {
   const id = useId();
   const descriptionId = `${id}-description`;
   const description = error ?? hint;
@@ -22,11 +24,16 @@ export function TextField({ label, error, hint, trailing, className = "", ...inp
         {label}
       </label>
       <div className="relative">
+        {leading && (
+          <div className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-ink-soft">
+            {leading}
+          </div>
+        )}
         <input
           id={id}
           aria-invalid={error ? true : undefined}
           aria-describedby={description ? descriptionId : undefined}
-          className={`h-11 w-full rounded-control border border-edge bg-paper px-3.5 text-base text-ink transition-colors placeholder:text-ink-soft hover:border-ink-soft focus-visible:border-ink focus-visible:outline-offset-1 aria-invalid:border-signal ${trailing ? "pr-18" : ""}`}
+          className={`h-11 w-full rounded-control border border-edge bg-paper px-3.5 text-base text-ink transition-colors placeholder:text-ink-soft hover:border-ink-soft focus-visible:border-ink focus-visible:outline-offset-1 aria-invalid:border-signal ${leading ? "pl-8" : ""} ${trailing ? "pr-18" : ""}`}
           {...input}
         />
         {trailing && <div className="absolute inset-y-0 right-1.5 flex items-center">{trailing}</div>}
