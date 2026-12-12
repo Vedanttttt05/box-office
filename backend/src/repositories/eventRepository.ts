@@ -26,6 +26,10 @@ export interface EventSearchFilters {
   from?: Date;
   /** Latest start time to include (inclusive). */
   to?: Date;
+  /** Lowest price to include (inclusive). */
+  minPrice?: number;
+  /** Highest price to include (inclusive). */
+  maxPrice?: number;
 }
 
 /** Case-insensitive "contains" condition, or no condition when there is no text. */
@@ -50,6 +54,7 @@ export const eventRepository = {
         name: containsText(filters.name),
         venue: containsText(filters.venue),
         category: filters.category,
+        price: { gte: filters.minPrice, lte: filters.maxPrice },
       },
       orderBy: { startsAt: "asc" },
     });

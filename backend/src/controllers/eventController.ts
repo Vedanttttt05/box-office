@@ -4,7 +4,14 @@ import type { CreateEventInput } from "../validation/eventSchemas";
 import type { EventSearchFilters } from "../repositories/eventRepository";
 
 /** Search parameters as they arrive in the query string. */
-type SearchQuery = Omit<EventSearchFilters, "from" | "to"> & { from?: string; to?: string };
+type SearchQuery = Omit<EventSearchFilters, "from" | "to" | "minPrice" | "maxPrice"> & {
+  from?: string;
+  to?: string;
+  minPrice?: string;
+  maxPrice?: string;
+};
+
+const toNumber = (value: string | undefined) => (value === undefined ? undefined : Number(value));
 
 /** "YYYY-MM-DD" with no time part. */
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
@@ -24,13 +31,15 @@ export const eventController = {
 
   async search(req: Request, res: Response): Promise<void> {
     // Not validated yet: query values are trusted to be plain strings.
-    const { name, venue, category, from, to } = req.query as SearchQuery;
+    const { name, venue, category, from, to, minPrice, maxPrice } = req.query as SearchQuery;
     const events = await eventService.search({
       name,
       venue,
       category,
       from: from === undefined ? undefined : new Date(from),
       to: to === undefined ? undefined : parseTo(to),
+      minPrice: toNumber(minPrice),
+      maxPrice: toNumber(maxPrice),
     });
     res.status(200).json(events);
   },
