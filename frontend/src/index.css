@@ -1,0 +1,100 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens ("Ticket stock"). Tailwind's default palette, type scale and
+ * shadows are switched off so every screen draws only from these.
+ */
+@theme {
+  --font-*: initial;
+  --font-sans: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-*: initial;
+  --color-paper: #ffffff;
+  --color-mist: #eef0f5;
+  /* Hairlines between rows; decorative only. */
+  --color-rule: #dcdfea;
+  /* Borders of inputs and other controls: 3.2:1 on paper, as WCAG asks of controls. */
+  --color-edge: #8a8fb0;
+  /* Deep indigo printing ink: all type, primary buttons. */
+  --color-ink: #1c2147;
+  --color-ink-soft: #5b6188;
+  /* Errors, destructive actions and "last few seats" only. 5.3:1 on paper. */
+  --color-signal: #c8323d;
+
+  /* Ticket stock: each category is printed on its own tint, so colour always means category. */
+  --color-stock-concert: #f6c9d6;
+  --color-stock-conference: #c5e5d6;
+  --color-stock-sports: #f3e39a;
+  --color-stock-theatre: #d7cff6;
+
+  /* Type scale: a major third (1.25) on a 16px base. */
+  --text-*: initial;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.4;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.4;
+  --text-xl: 1.5625rem;
+  --text-xl--line-height: 1.2;
+  --text-2xl: 1.9375rem;
+  --text-2xl--line-height: 1.1;
+  --text-3xl: 2.4375rem;
+  --text-3xl--line-height: 1.05;
+  --text-4xl: 3.8125rem;
+  --text-4xl--line-height: 0.95;
+  --text-5xl: 6rem;
+  --text-5xl--line-height: 0.9;
+
+  /* Radius follows hierarchy: small controls, larger panels. */
+  --radius-control: 10px;
+  --radius-panel: 16px;
+
+  /* Only floating layers (dialogs, drawers, toasts) cast a shadow. */
+  --shadow-*: initial;
+  --shadow-float: 0 24px 48px -16px rgb(28 33 71 / 0.28), 0 2px 8px rgb(28 33 71 / 0.08);
+}
+
+/* Condensed, heavy poster type for event names and page titles. */
+@utility type-poster {
+  font-stretch: 68%;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    background-color: var(--color-stock-theatre);
+    color: var(--color-ink);
+  }
+}
+
+/* Motion is feedback, never a requirement: honour the system setting. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
