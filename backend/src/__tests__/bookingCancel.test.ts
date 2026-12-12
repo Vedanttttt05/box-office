@@ -107,6 +107,31 @@ describe("POST /api/bookings/:id/cancel", () => {
     });
   });
 
+  describe("when the same booking is cancelled twice at the same time", () => {
+    it("lets exactly one cancel through and gives the seats back only once", async () => {
+      const alice = await insertUser();
+      const event = await insertEvent({ code: "ROCK-2027", seatsAvailable: 50 });
+      const booking = await book(alice, event.id, 2);
+
+      // Read together so the pool already holds a database connection for each cancel;
+      // otherwise the second cancel waits for a new connection and never overlaps the first.
+      expect(await Promise.all([seatsOf(event.id), statusOf(booking.id)])).toEqual([48, "CONFIRMED"]);
+
+      // Both requests are in flight together, as from two open tabs; neither waits for the other.
+      const responses = await Promise.all([cancelAs(alice, booking.id), cancelAs(alice, booking.id)]);
+
+      const statuses = responses.map((res) => res.status).sort();
+      expect(statuses).toEqual([200, 409]);
+      const loser = responses.find((res) => res.status === 409)!;
+      expect(loser.body).toEqual({
+        error: { code: "BOOKING_ALREADY_CANCELLED", message: "Booking is already cancelled" },
+      });
+
+      expect(await statusOf(booking.id)).toBe("CANCELLED");
+      expect(await seatsOf(event.id)).toBe(50);
+    });
+  });
+
   describe("when the event has already started", () => {
     it.each([
       ["an hour ago", -1 / 24],
