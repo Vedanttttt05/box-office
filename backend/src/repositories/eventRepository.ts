@@ -15,12 +15,36 @@ export interface NewEvent {
   seatsAvailable: number;
 }
 
+/** Optional search criteria; any left out do not narrow the result. */
+export interface EventSearchFilters {
+  /** Part of the name, any letter case. */
+  name?: string;
+  /** Part of the venue, any letter case. */
+  venue?: string;
+}
+
+/** Case-insensitive "contains" condition, or no condition when there is no text. */
+const containsText = (text: string | undefined) =>
+  text === undefined ? undefined : { contains: text, mode: "insensitive" as const };
+
 /** Persistence access for events. The only event module that talks to Prisma. */
 export const eventRepository = {
   /** Events starting strictly after the given moment, earliest first. */
   findUpcoming(after: Date): Promise<Event[]> {
     return prisma.event.findMany({
       where: { startsAt: { gt: after } },
+      orderBy: { startsAt: "asc" },
+    });
+  },
+
+  /** Events starting strictly after the given moment that match every filter given, earliest first. */
+  search(after: Date, filters: EventSearchFilters): Promise<Event[]> {
+    return prisma.event.findMany({
+      where: {
+        startsAt: { gt: after },
+        name: containsText(filters.name),
+        venue: containsText(filters.venue),
+      },
       orderBy: { startsAt: "asc" },
     });
   },

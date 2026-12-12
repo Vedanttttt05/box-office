@@ -1,5 +1,5 @@
 import type { Event } from "../generated/prisma/client";
-import { eventRepository, type NewEvent } from "../repositories/eventRepository";
+import { eventRepository, type EventSearchFilters, type NewEvent } from "../repositories/eventRepository";
 
 /** The event as the API exposes it: price as a plain number, no audit timestamps. */
 export interface PublicEvent {
@@ -31,6 +31,12 @@ export const eventService = {
   /** Events that have not started yet, earliest first. Past events are hidden. */
   async listUpcoming(): Promise<PublicEvent[]> {
     const events = await eventRepository.findUpcoming(new Date());
+    return events.map(toPublicEvent);
+  },
+
+  /** Upcoming events matching every filter given, earliest first. */
+  async search(filters: EventSearchFilters): Promise<PublicEvent[]> {
+    const events = await eventRepository.search(new Date(), filters);
     return events.map(toPublicEvent);
   },
 

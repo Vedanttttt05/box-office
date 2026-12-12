@@ -12,8 +12,10 @@ export const eventController = {
     res.status(200).json(events);
   },
 
-  async search(_req: Request, res: Response): Promise<void> {
-    const events = await eventService.listUpcoming();
+  async search(req: Request, res: Response): Promise<void> {
+    // Not validated yet: query values are trusted to be plain strings.
+    const { name, venue } = req.query as { name?: string; venue?: string };
+    const events = await eventService.search({ name, venue });
     res.status(200).json(events);
   },
 
