@@ -1,9 +1,7 @@
 import { prisma } from "../lib/prisma";
-import { Prisma, type Event, type EventCategory } from "../generated/prisma/client";
+import type { Event, EventCategory } from "../generated/prisma/client";
 import { EventCodeTakenError } from "../errors/eventErrors";
-
-/** Prisma's error code for a unique constraint violation. */
-const UNIQUE_VIOLATION = "P2002";
+import { isUniqueViolation } from "../lib/prismaErrors";
 
 /** Data needed to persist a new event. */
 export interface NewEvent {
@@ -29,7 +27,7 @@ export const eventRepository = {
       return await prisma.event.create({ data });
     } catch (err) {
       // code is the only unique column a caller supplies (id is generated).
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === UNIQUE_VIOLATION) {
+      if (isUniqueViolation(err)) {
         throw new EventCodeTakenError();
       }
       throw err;
