@@ -37,6 +37,28 @@ describe("POST /api/events/:id/add-seats", () => {
     expect(await seatsOf(event.id)).toBe(60);
   });
 
+  describe("validation of seats", () => {
+    const BAD_SEATS = "Seats must be a whole number of at least 1";
+
+    it.each([
+      ["is missing", {}, BAD_SEATS],
+      ["is zero", { seats: 0 }, BAD_SEATS],
+      ["is negative", { seats: -5 }, BAD_SEATS],
+      ["has a fraction", { seats: 1.5 }, BAD_SEATS],
+      ["is a numeric string", { seats: "10" }, BAD_SEATS],
+      ["is null", { seats: null }, BAD_SEATS],
+      ["is far more than the database can hold (3,000,000,000)", { seats: 3_000_000_000 }, "Seats must not exceed 2147483647"],
+    ])("answers 400 when seats %s and leaves the seats as they were", async (_case, body, message) => {
+      const event = await insertEvent({ code: "ROCK-2027", seatsAvailable: 50 });
+
+      const res = await addSeatsAs("ADMIN", event.id, body);
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: { code: "VALIDATION_ERROR", message } });
+      expect(await seatsOf(event.id)).toBe(50);
+    });
+  });
+
   describe("access control", () => {
     it.each([
       ["no token is sent", undefined, 401, { code: "AUTH_REQUIRED", message: "Authentication required" }],
