@@ -7,12 +7,15 @@ import { prisma } from "../lib/prisma";
 const tokenFor = (role: "USER" | "ADMIN") =>
   jwt.sign({ sub: `${role.toLowerCase()}-id`, role }, process.env.JWT_SECRET!, { expiresIn: "1h" });
 
+const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
+
 const rockNight = {
   code: "ROCK-2027",
   name: "Rock Night",
   venue: "City Arena",
   category: "CONCERT",
-  startsAt: "2027-03-01T19:00:00.000Z",
+  // Relative, so the fixture stays in the future however long the suite lives.
+  startsAt: new Date(Date.now() + ONE_YEAR_MS).toISOString(),
   price: 1499.5,
   seatsAvailable: 200,
 };
@@ -75,6 +78,76 @@ describe("POST /api/events", () => {
         error: { code: "FORBIDDEN", message: "You do not have permission to perform this action" },
       });
       expect(await prisma.event.count()).toBe(0);
+    });
+  });
+
+  describe("input validation", () => {
+    const CODE_REQUIRED = "Code is required";
+    const NAME_REQUIRED = "Name is required";
+    const VENUE_REQUIRED = "Venue is required";
+    const BAD_CATEGORY = "Category must be one of CONCERT, CONFERENCE, SPORTS, THEATRE";
+    const BAD_START = "Start time must be a valid ISO 8601 date-time";
+    const PAST_START = "Start time must be in the future";
+    const BAD_PRICE = "Price must be a number of 0 or more";
+    const PRICE_PRECISION = "Price must have at most 2 decimal places";
+    const BAD_SEATS = "Seats available must be a whole number of at least 1";
+
+    /** rockNight with one field removed. */
+    const without = (field: keyof typeof rockNight) => {
+      const { [field]: _omitted, ...rest } = rockNight;
+      return rest;
+    };
+
+    it.each([
+      ["the code is missing", without("code"), CODE_REQUIRED],
+      ["the code is only whitespace", { ...rockNight, code: "   " }, CODE_REQUIRED],
+      ["the name is missing", without("name"), NAME_REQUIRED],
+      ["the name is only whitespace", { ...rockNight, name: "   " }, NAME_REQUIRED],
+      ["the venue is missing", without("venue"), VENUE_REQUIRED],
+      ["the venue is only whitespace", { ...rockNight, venue: "   " }, VENUE_REQUIRED],
+      ["the category is missing", without("category"), BAD_CATEGORY],
+      ["the category is not a known one", { ...rockNight, category: "COMEDY" }, BAD_CATEGORY],
+      ["the start time is missing", without("startsAt"), BAD_START],
+      ["the start time is not a date", { ...rockNight, startsAt: "not-a-date" }, BAD_START],
+      ["the start time is in the past", { ...rockNight, startsAt: "2020-01-01T19:00:00.000Z" }, PAST_START],
+      ["the price is missing", without("price"), BAD_PRICE],
+      ["the price is negative", { ...rockNight, price: -1 }, BAD_PRICE],
+      ["the price is a string", { ...rockNight, price: "100" }, BAD_PRICE],
+      ["the price has more than 2 decimal places", { ...rockNight, price: 10.999 }, PRICE_PRECISION],
+      ["the seats are missing", without("seatsAvailable"), BAD_SEATS],
+      ["the seats are negative", { ...rockNight, seatsAvailable: -5 }, BAD_SEATS],
+      ["the seats are zero", { ...rockNight, seatsAvailable: 0 }, BAD_SEATS],
+      ["the seats are not a whole number", { ...rockNight, seatsAvailable: 10.5 }, BAD_SEATS],
+      ["the body is an empty object", {}, CODE_REQUIRED],
+    ])("rejects with 400 when %s and creates no event", async (_case, body, message) => {
+      const res = await request(app)
+        .post("/api/events")
+        .set("Authorization", `Bearer ${tokenFor("ADMIN")}`)
+        .send(body);
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: { code: "VALIDATION_ERROR", message } });
+      expect(await prisma.event.count()).toBe(0);
+    });
+
+    it("rejects a request with no body at all with 400", async () => {
+      const res = await request(app)
+        .post("/api/events")
+        .set("Authorization", `Bearer ${tokenFor("ADMIN")}`);
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: { code: "VALIDATION_ERROR", message: CODE_REQUIRED } });
+      expect(await prisma.event.count()).toBe(0);
+    });
+
+    it("accepts a free event with a price of 0", async () => {
+      const res = await request(app)
+        .post("/api/events")
+        .set("Authorization", `Bearer ${tokenFor("ADMIN")}`)
+        .send({ ...rockNight, price: 0 });
+
+      expect(res.status).toBe(201);
+      expect(res.body.price).toBe(0);
     });
   });
 });
