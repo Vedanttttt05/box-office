@@ -26,8 +26,9 @@ function toPublicBooking(booking: Booking): PublicBooking {
 
 /** Business rules for booking tickets. */
 export const bookingService = {
+  /** Only events that have not started yet can be booked. */
   async book(userId: string, eventId: string, tickets: number): Promise<PublicBooking> {
-    const booking = await bookingRepository.create(userId, eventId, tickets);
+    const booking = await bookingRepository.create(userId, eventId, tickets, new Date());
     return toPublicBooking(booking);
   },
 };
