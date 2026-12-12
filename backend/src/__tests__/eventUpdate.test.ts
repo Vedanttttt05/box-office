@@ -72,4 +72,29 @@ describe("PUT /api/events/:id", () => {
       expect(await prisma.event.findMany()).toEqual([existing]);
     });
   });
+
+  describe("event code uniqueness", () => {
+    const CODE_TAKEN = { error: { code: "EVENT_CODE_TAKEN", message: "Event code is already in use" } };
+
+    it("rejects another event's code with 409 and changes neither event", async () => {
+      const target = await insertEvent({ code: "MY-CODE" });
+      const other = await insertEvent({ code: "OTHER-CODE" });
+
+      const res = await updateAs("ADMIN", target.id, { ...changes, code: "OTHER-CODE" });
+
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual(CODE_TAKEN);
+      expect(await prisma.event.findUnique({ where: { id: target.id } })).toEqual(target);
+      expect(await prisma.event.findUnique({ where: { id: other.id } })).toEqual(other);
+    });
+
+    it("lets an event keep its own code while other details change", async () => {
+      const target = await insertEvent({ code: "MY-CODE" });
+
+      const res = await updateAs("ADMIN", target.id, { ...changes, code: "MY-CODE" });
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ id: target.id, ...changes, code: "MY-CODE" });
+    });
+  });
 });
