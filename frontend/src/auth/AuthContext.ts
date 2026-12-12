@@ -10,6 +10,8 @@ export interface AuthState {
   sessionEnded: boolean;
   /** Starts a session from a successful sign-in or registration, and keeps it between visits. */
   signIn: (result: AuthResult) => void;
+  /** Ends the session on purpose. */
+  signOut: () => void;
 }
 
 export const AuthContext = createContext<AuthState | null>(null);

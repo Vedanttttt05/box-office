@@ -19,14 +19,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState({ session: result, ended: false });
   }, []);
 
+  const signOut = useCallback(() => {
+    forgetSession();
+    setState({ session: null, ended: false });
+  }, []);
+
   const value = useMemo<AuthState>(
     () => ({
       user: state.session?.user ?? null,
       token: state.session?.token ?? null,
       sessionEnded: state.ended,
       signIn,
+      signOut,
     }),
-    [state, signIn],
+    [state, signIn, signOut],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;

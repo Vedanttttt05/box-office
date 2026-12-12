@@ -7,6 +7,7 @@ import { SignedOutOnly } from "./auth/SignedOutOnly";
 import { RegisterPage } from "./features/auth/RegisterPage";
 import { SignInPage } from "./features/auth/SignInPage";
 import { EventsPage } from "./features/events/EventsPage";
+import { AppShell } from "./layout/AppShell";
 
 /** The whole app: providers and routes. Tests render it as is (see __tests__/support/render.tsx). */
 export default function App() {
@@ -22,7 +23,9 @@ export default function App() {
               <Route path="/register" element={<RegisterPage />} />
             </Route>
             <Route element={<RequireAuth />}>
-              <Route path="/events" element={<EventsPage />} />
+              <Route element={<AppShell />}>
+                <Route path="/events" element={<EventsPage />} />
+              </Route>
             </Route>
           </Routes>
         </AuthProvider>
