@@ -88,6 +88,29 @@ describe("POST /api/bookings/:id/cancel", () => {
     });
   });
 
+  describe("when the event has already started", () => {
+    it.each([
+      ["an hour ago", -1 / 24],
+      ["yesterday", -1],
+    ])("answers 409 when it started %s and changes nothing", async (_case, startsInDays) => {
+      const alice = await insertUser();
+      // 2 of its seats already taken by Alice's booking, made before the event started.
+      const event = await insertEvent({ code: "ROCK-2027", price: 250, seatsAvailable: 48, startsInDays });
+      const booking = await prisma.booking.create({
+        data: { userId: alice.id, eventId: event.id, tickets: 2, totalPrice: 500 },
+      });
+
+      const res = await cancelAs(alice, booking.id);
+
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual({
+        error: { code: "EVENT_ALREADY_STARTED", message: "Event has already started" },
+      });
+      expect(await statusOf(booking.id)).toBe("CONFIRMED");
+      expect(await seatsOf(event.id)).toBe(48);
+    });
+  });
+
   describe("access control", () => {
     it.each([
       ["no token is sent", undefined, { code: "AUTH_REQUIRED", message: "Authentication required" }],
