@@ -13,4 +13,10 @@ export const bookingController = {
     const booking = await bookingService.book(req.user!.id, req.params.id as string, tickets);
     res.status(201).json(booking);
   },
+
+  async listMine(req: Request, res: Response): Promise<void> {
+    // requireAuth in the route guarantees req.user.
+    const bookings = await bookingService.listMine(req.user!.id);
+    res.status(200).json(bookings);
+  },
 };

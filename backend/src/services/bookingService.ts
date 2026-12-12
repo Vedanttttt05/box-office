@@ -1,7 +1,7 @@
-import type { Booking } from "../generated/prisma/client";
+import type { Booking, Event } from "../generated/prisma/client";
 import { EventAlreadyStartedError, NotEnoughSeatsError } from "../errors/bookingErrors";
 import { EventNotFoundError } from "../errors/eventErrors";
-import { bookingRepository } from "../repositories/bookingRepository";
+import { bookingRepository, type BookingWithEvent } from "../repositories/bookingRepository";
 import { eventRepository } from "../repositories/eventRepository";
 
 /** The booking as the API exposes it: total price as a plain number. */
@@ -27,8 +27,52 @@ function toPublicBooking(booking: Booking): PublicBooking {
   };
 }
 
+/**
+ * One entry of a user's own booking list. The price shown is the total paid
+ * when booking; the event's current price is left out, as it may have changed since.
+ */
+export interface MyBooking {
+  id: string;
+  tickets: number;
+  totalPrice: number;
+  status: Booking["status"];
+  bookedAt: Date;
+  event: {
+    id: string;
+    code: string;
+    name: string;
+    venue: string;
+    category: Event["category"];
+    startsAt: Date;
+  };
+}
+
+function toMyBooking({ event, ...booking }: BookingWithEvent): MyBooking {
+  return {
+    id: booking.id,
+    tickets: booking.tickets,
+    totalPrice: booking.totalPrice.toNumber(),
+    status: booking.status,
+    bookedAt: booking.bookedAt,
+    event: {
+      id: event.id,
+      code: event.code,
+      name: event.name,
+      venue: event.venue,
+      category: event.category,
+      startsAt: event.startsAt,
+    },
+  };
+}
+
 /** Business rules for booking tickets. */
 export const bookingService = {
+  /** The user's own bookings, most recently booked first. */
+  async listMine(userId: string): Promise<MyBooking[]> {
+    const bookings = await bookingRepository.findByUser(userId);
+    return bookings.map(toMyBooking);
+  },
+
   /**
    * Books tickets on an event that has not started yet, with the total fixed
    * at the event's current price times the tickets; later price changes leave it as is.

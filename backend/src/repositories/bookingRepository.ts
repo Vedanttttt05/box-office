@@ -1,5 +1,5 @@
 import { prisma } from "../lib/prisma";
-import type { Booking, Prisma } from "../generated/prisma/client";
+import type { Booking, Event, Prisma } from "../generated/prisma/client";
 
 /** Data needed to persist a new booking. */
 export interface NewBooking {
@@ -9,8 +9,20 @@ export interface NewBooking {
   totalPrice: Prisma.Decimal;
 }
 
+/** A stored booking together with the event it is for. */
+export type BookingWithEvent = Booking & { event: Event };
+
 /** Persistence access for bookings. The only booking module that talks to Prisma. */
 export const bookingRepository = {
+  /** Every booking the user has made, with its event, most recently booked first. */
+  findByUser(userId: string): Promise<BookingWithEvent[]> {
+    return prisma.booking.findMany({
+      where: { userId },
+      include: { event: true },
+      orderBy: { bookedAt: "desc" },
+    });
+  },
+
   /**
    * Takes the tickets from the event's seats and stores the booking, in one
    * transaction, but only while the event still has that many seats left.
