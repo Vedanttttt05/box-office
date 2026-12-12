@@ -50,4 +50,8 @@ export const eventService = {
     const event = await eventRepository.update(id, data);
     return toPublicEvent(event);
   },
+
+  async delete(id: string): Promise<void> {
+    await eventRepository.delete(id);
+  },
 };

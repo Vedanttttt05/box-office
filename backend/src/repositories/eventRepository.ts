@@ -97,4 +97,9 @@ export const eventRepository = {
       throw err;
     }
   },
+
+  /** Deletes the event with that id; the schema cascades the delete to its bookings. */
+  async delete(id: string): Promise<void> {
+    await prisma.event.delete({ where: { id } });
+  },
 };

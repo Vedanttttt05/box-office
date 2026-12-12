@@ -30,4 +30,9 @@ export const eventController = {
     const event = await eventService.update(req.params.id as string, req.body as UpdateEventInput);
     res.status(200).json(event);
   },
+
+  async delete(req: Request, res: Response): Promise<void> {
+    await eventService.delete(req.params.id as string);
+    res.status(204).end();
+  },
 };
