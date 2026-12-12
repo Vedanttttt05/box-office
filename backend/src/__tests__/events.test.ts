@@ -43,4 +43,38 @@ describe("POST /api/events", () => {
     expect(stored!.price.toNumber()).toBe(1499.5);
     expect(stored!.seatsAvailable).toBe(200);
   });
+
+  describe("access control", () => {
+    it("rejects a request with no token with 401 and creates no event", async () => {
+      const res = await request(app).post("/api/events").send(rockNight);
+
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual({ error: { code: "AUTH_REQUIRED", message: "Authentication required" } });
+      expect(await prisma.event.count()).toBe(0);
+    });
+
+    it("rejects an invalid token with 401 and creates no event", async () => {
+      const res = await request(app)
+        .post("/api/events")
+        .set("Authorization", "Bearer not-a-real-token")
+        .send(rockNight);
+
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual({ error: { code: "INVALID_TOKEN", message: "Invalid or expired token" } });
+      expect(await prisma.event.count()).toBe(0);
+    });
+
+    it("rejects a normal USER with 403 and creates no event", async () => {
+      const res = await request(app)
+        .post("/api/events")
+        .set("Authorization", `Bearer ${tokenFor("USER")}`)
+        .send(rockNight);
+
+      expect(res.status).toBe(403);
+      expect(res.body).toEqual({
+        error: { code: "FORBIDDEN", message: "You do not have permission to perform this action" },
+      });
+      expect(await prisma.event.count()).toBe(0);
+    });
+  });
 });
