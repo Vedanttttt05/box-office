@@ -1,7 +1,17 @@
 import { screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { aBooking, ada, aMyBooking, anEvent, errorBody, signInAs, type MyBookingJson } from "./support/fixtures";
+import {
+  aBooking,
+  ada,
+  admin,
+  aMyBooking,
+  anEvent,
+  authResultFor,
+  errorBody,
+  signInAs,
+  type MyBookingJson,
+} from "./support/fixtures";
 import { renderApp } from "./support/render";
 import { server } from "./support/server";
 
@@ -155,5 +165,30 @@ describe("my tickets", () => {
     await user.click(await screen.findByRole("link", { name: "View my tickets" }));
 
     expect(await screen.findByRole("heading", { level: 2, name: "Neon Harbour Live" })).toBeInTheDocument();
+  });
+
+  it("shows the next account only its own tickets", async () => {
+    const userOf = (request: Request) => {
+      const token = request.headers.get("Authorization")?.split(" ")[1] ?? "";
+      const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+      return JSON.parse(atob(payload)).sub;
+    };
+    server.use(
+      http.get("/api/bookings/me", ({ request }) =>
+        HttpResponse.json(userOf(request) === admin.id ? [summitBooking] : [neonBooking]),
+      ),
+      http.post("/api/auth/login", () => HttpResponse.json(authResultFor(admin))),
+    );
+    const { user } = renderApp("/tickets");
+    expect(await screen.findByRole("heading", { level: 2, name: "Neon Harbour Live" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Ada Lovelace" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+    await user.type(await screen.findByLabelText("Email"), admin.email);
+    await user.type(screen.getByLabelText("Password"), "correct horse");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Product Summit" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Neon Harbour Live" })).not.toBeInTheDocument();
   });
 });
