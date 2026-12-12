@@ -9,7 +9,7 @@ import { createEventSchema } from "../validation/eventSchemas";
 const router = Router();
 
 router.get("/", requireAuth, eventController.list);
-router.get("/search", eventController.search);
+router.get("/search", requireAuth, eventController.search);
 router.post("/", requireAuth, requireRole("ADMIN"), validateBody(createEventSchema), eventController.create);
 
 export default router;
