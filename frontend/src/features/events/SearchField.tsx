@@ -1,4 +1,5 @@
-import { useEffect, useId, useState, type Ref } from "react";
+import { useEffect, useId, type Ref } from "react";
+import { useDraft } from "../../lib/useDraft";
 
 /** How long typing must pause before the search runs. */
 const SEARCH_DELAY_MS = 300;
@@ -34,22 +35,19 @@ interface SearchFieldProps {
 /** A search box that runs its search shortly after typing pauses, not on every key. */
 export function SearchField({ label, placeholder, icon, value, onSearch, shortcut, inputRef }: SearchFieldProps) {
   const id = useId();
-  const [draft, setDraft] = useState(value);
-
-  // Follow the search in effect when it changes from elsewhere, e.g. "Clear filters" or Back.
-  const [applied, setApplied] = useState(value);
-  if (value !== applied) {
-    setApplied(value);
-    setDraft(value);
-  }
+  const { draft, setDraft, markApplied } = useDraft(value, (search: string) => search);
 
   useEffect(() => {
-    if (draft.trim() === value) {
+    const search = draft.trim();
+    if (search === value) {
       return;
     }
-    const timer = setTimeout(() => onSearch(draft.trim()), SEARCH_DELAY_MS);
+    const timer = setTimeout(() => {
+      markApplied(search);
+      onSearch(search);
+    }, SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [draft, value, onSearch]);
+  }, [draft, value, onSearch, markApplied]);
 
   return (
     <div className="group relative">
