@@ -65,4 +65,29 @@ describe("POST /api/events/:id/book", () => {
     const stored = await prisma.booking.findUnique({ where: { id: booked.body.id } });
     expect(stored!.totalPrice.toNumber()).toBe(500);
   });
+
+  describe("validation of tickets", () => {
+    const BAD_TICKETS = {
+      error: { code: "VALIDATION_ERROR", message: "Tickets must be a whole number of at least 1" },
+    };
+
+    it.each([
+      ["is missing", {}],
+      ["is zero", { tickets: 0 }],
+      ["is negative", { tickets: -2 }],
+      ["has a fraction", { tickets: 1.5 }],
+      ["is a numeric string", { tickets: "2" }],
+      ["is null", { tickets: null }],
+    ])("answers 400 when tickets %s and books nothing", async (_case, body) => {
+      const alice = await insertUser();
+      const event = await insertEvent({ code: "ROCK-2027" });
+
+      const res = await bookAs(alice, event.id, body);
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual(BAD_TICKETS);
+      expect(await prisma.booking.count()).toBe(0);
+      expect((await prisma.event.findUnique({ where: { id: event.id } }))!.seatsAvailable).toBe(50);
+    });
+  });
 });
