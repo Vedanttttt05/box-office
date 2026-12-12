@@ -45,4 +45,19 @@ export const bookingRepository = {
       return tx.booking.create({ data });
     });
   },
+
+  /**
+   * Marks the booking as cancelled and gives its tickets back to the event's
+   * seats, in one transaction.
+   */
+  cancel(id: string): Promise<Booking> {
+    return prisma.$transaction(async (tx) => {
+      const booking = await tx.booking.update({ where: { id }, data: { status: "CANCELLED" } });
+      await tx.event.update({
+        where: { id: booking.eventId },
+        data: { seatsAvailable: { increment: booking.tickets } },
+      });
+      return booking;
+    });
+  },
 };

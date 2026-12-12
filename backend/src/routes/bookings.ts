@@ -6,5 +6,6 @@ import { requireAuth } from "../middleware/requireAuth";
 const router = Router();
 
 router.get("/me", requireAuth, bookingController.listMine);
+router.post("/:id/cancel", requireAuth, bookingController.cancel);
 
 export default router;

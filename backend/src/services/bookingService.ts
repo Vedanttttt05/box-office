@@ -102,4 +102,10 @@ export const bookingService = {
     }
     return toPublicBooking(booking);
   },
+
+  /** Cancels the booking; its seats go back to the event. */
+  async cancel(bookingId: string): Promise<PublicBooking> {
+    const booking = await bookingRepository.cancel(bookingId);
+    return toPublicBooking(booking);
+  },
 };
