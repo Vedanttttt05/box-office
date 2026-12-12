@@ -17,9 +17,12 @@ export interface NewEvent {
 
 /** Persistence access for events. The only event module that talks to Prisma. */
 export const eventRepository = {
-  /** Every event, earliest start time first. */
-  findAll(): Promise<Event[]> {
-    return prisma.event.findMany({ orderBy: { startsAt: "asc" } });
+  /** Events starting strictly after the given moment, earliest first. */
+  findUpcoming(after: Date): Promise<Event[]> {
+    return prisma.event.findMany({
+      where: { startsAt: { gt: after } },
+      orderBy: { startsAt: "asc" },
+    });
   },
 
   /**

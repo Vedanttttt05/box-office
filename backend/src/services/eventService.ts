@@ -28,9 +28,9 @@ function toPublicEvent(event: Event): PublicEvent {
 
 /** Business rules for managing events. */
 export const eventService = {
-  /** Events in the order they happen, earliest first. */
-  async list(): Promise<PublicEvent[]> {
-    const events = await eventRepository.findAll();
+  /** Events that have not started yet, earliest first. Past events are hidden. */
+  async listUpcoming(): Promise<PublicEvent[]> {
+    const events = await eventRepository.findUpcoming(new Date());
     return events.map(toPublicEvent);
   },
 

@@ -8,7 +8,7 @@ import type { CreateEventInput } from "../validation/eventSchemas";
  */
 export const eventController = {
   async list(_req: Request, res: Response): Promise<void> {
-    const events = await eventService.list();
+    const events = await eventService.listUpcoming();
     res.status(200).json(events);
   },
 
