@@ -2,8 +2,10 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { BrowserRouter, Route, Routes } from "react-router";
 import { AuthProvider } from "./auth/AuthProvider";
+import { RequireAdmin } from "./auth/RequireAdmin";
 import { RequireAuth } from "./auth/RequireAuth";
 import { SignedOutOnly } from "./auth/SignedOutOnly";
+import { AdminEventsPage } from "./features/admin/AdminEventsPage";
 import { RegisterPage } from "./features/auth/RegisterPage";
 import { SignInPage } from "./features/auth/SignInPage";
 import { EventPage } from "./features/events/EventPage";
@@ -32,6 +34,9 @@ export default function App() {
                   <Route path="/events" element={<EventsPage />} />
                   <Route path="/events/:eventId" element={<EventPage />} />
                   <Route path="/tickets" element={<MyTicketsPage />} />
+                  <Route element={<RequireAdmin />}>
+                    <Route path="/admin" element={<AdminEventsPage />} />
+                  </Route>
                 </Route>
               </Route>
             </Routes>
