@@ -33,4 +33,19 @@ describe("DELETE /api/events/:id", () => {
 
     expect(await prisma.event.findMany()).toEqual([bystander]);
   });
+
+  describe("when the event does not exist", () => {
+    it.each([
+      ["no event has that id", "6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f"],
+      ["the id is not a valid UUID", "not-a-uuid"],
+    ])("answers 404 when %s and deletes nothing", async (_case, id) => {
+      const existing = await insertEvent({ code: "ROCK-2027" });
+
+      const res = await deleteAs("ADMIN", id);
+
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual({ error: { code: "EVENT_NOT_FOUND", message: "Event not found" } });
+      expect(await prisma.event.findMany()).toEqual([existing]);
+    });
+  });
 });
