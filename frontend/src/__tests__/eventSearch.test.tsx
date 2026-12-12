@@ -138,3 +138,72 @@ describe("filtering what’s on by category", () => {
     expect(searches).toEqual([{ name: "summit", category: "CONFERENCE" }]);
   });
 });
+
+describe("filtering what’s on by dates and price", () => {
+  it("narrows to the chosen dates, as whole days in the viewer’s time zone", async () => {
+    results = [neon];
+    const { user } = renderApp("/events");
+    await screen.findByText("2 events");
+
+    await user.click(screen.getByRole("button", { name: "Dates" }));
+    await user.type(screen.getByLabelText("From"), "2027-03-01");
+    await user.type(screen.getByLabelText("To"), "2027-03-31");
+
+    await waitFor(() => expect(listedNames()).toEqual(["Neon Harbour Live"]));
+    // The tests run in UTC, so the viewer's days start and end at midnight UTC.
+    expect(searches.at(-1)).toEqual({ from: "2027-03-01T00:00:00.000Z", to: "2027-03-31T23:59:59.999Z" });
+    expect(window.location.search).toBe("?from=2027-03-01&to=2027-03-31");
+    expect(screen.getByRole("button", { name: "1 Mar – 31 Mar 2027" })).toBeInTheDocument();
+  });
+
+  it("refuses an end date before the start date", async () => {
+    const { user } = renderApp("/events");
+    await screen.findByText("2 events");
+
+    await user.click(screen.getByRole("button", { name: "Dates" }));
+    await user.type(screen.getByLabelText("From"), "2027-03-31");
+    await user.type(screen.getByLabelText("To"), "2027-03-01");
+
+    expect(screen.getByLabelText("To")).toHaveAccessibleDescription("Choose an end date on or after the start date.");
+    expect(window.location.search).toBe("?from=2027-03-31");
+  });
+
+  it("narrows to the chosen price range", async () => {
+    results = [neon];
+    const { user } = renderApp("/events");
+    await screen.findByText("2 events");
+
+    await user.click(screen.getByRole("button", { name: "Price" }));
+    await user.type(screen.getByLabelText("Lowest price"), "500");
+    await user.type(screen.getByLabelText("Highest price"), "2000");
+
+    await waitFor(() => expect(searches.at(-1)).toEqual({ minPrice: "500", maxPrice: "2000" }));
+    expect(window.location.search).toBe("?minPrice=500&maxPrice=2000");
+    expect(screen.getByRole("button", { name: "₹500 – ₹2,000" })).toBeInTheDocument();
+  });
+
+  it("refuses a highest price below the lowest", async () => {
+    const { user } = renderApp("/events");
+    await screen.findByText("2 events");
+
+    await user.click(screen.getByRole("button", { name: "Price" }));
+    await user.type(screen.getByLabelText("Lowest price"), "2000");
+    await user.type(screen.getByLabelText("Highest price"), "500");
+
+    expect(screen.getByLabelText("Highest price")).toHaveAccessibleDescription(
+      "Choose a highest price at or above the lowest.",
+    );
+    await waitFor(() => expect(window.location.search).toBe("?minPrice=2000"));
+  });
+
+  it("opens with the dates and prices in the address", async () => {
+    results = [neon];
+
+    renderApp("/events?from=2027-03-01&minPrice=500");
+
+    await waitFor(() => expect(listedNames()).toEqual(["Neon Harbour Live"]));
+    expect(searches).toEqual([{ from: "2027-03-01T00:00:00.000Z", minPrice: "500" }]);
+    expect(screen.getByRole("button", { name: "From 1 Mar 2027" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "From ₹500" })).toBeInTheDocument();
+  });
+});
