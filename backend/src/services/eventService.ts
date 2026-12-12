@@ -1,5 +1,6 @@
 import type { Event } from "../generated/prisma/client";
 import { eventRepository, type EventSearchFilters, type NewEvent } from "../repositories/eventRepository";
+import { EventHasConfirmedBookingsError, EventNotFoundError } from "../errors/eventErrors";
 
 /** The event as the API exposes it: price as a plain number, no audit timestamps. */
 export interface PublicEvent {
@@ -51,8 +52,19 @@ export const eventService = {
     return toPublicEvent(event);
   },
 
+  /**
+   * Deletes the event unless someone still holds a confirmed booking for it.
+   * @throws EventNotFoundError when no event has that id.
+   * @throws EventHasConfirmedBookingsError when a booking for it is still confirmed.
+   */
   async delete(id: string): Promise<void> {
-    await eventRepository.delete(id);
+    if (await eventRepository.deleteIfNoConfirmedBookings(id)) {
+      return;
+    }
+    if (!(await eventRepository.findById(id))) {
+      throw new EventNotFoundError();
+    }
+    throw new EventHasConfirmedBookingsError();
   },
 
   /** Adds seats on top of those the event has left. */

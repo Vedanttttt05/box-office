@@ -7,6 +7,13 @@ export class EventCodeTakenError extends AppError {
   }
 }
 
+/** A delete was attempted on an event that still has confirmed bookings. */
+export class EventHasConfirmedBookingsError extends AppError {
+  constructor() {
+    super(409, "EVENT_HAS_CONFIRMED_BOOKINGS", "Event has confirmed bookings and cannot be deleted");
+  }
+}
+
 /** No event has the requested id. */
 export class EventNotFoundError extends AppError {
   constructor() {

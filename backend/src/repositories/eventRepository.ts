@@ -104,18 +104,17 @@ export const eventRepository = {
   },
 
   /**
-   * Deletes the event with that id; the schema cascades the delete to its bookings.
-   * @throws EventNotFoundError when no event has that id.
+   * Deletes the event with that id, but only while none of its bookings is
+   * confirmed; the schema cascades the delete to its (cancelled) bookings.
+   * The booking check and the delete are one statement.
+   * @returns true when the event was deleted, false when it does not exist
+   * or still has a confirmed booking (nothing is deleted).
    */
-  async delete(id: string): Promise<void> {
-    try {
-      await prisma.event.delete({ where: { id } });
-    } catch (err) {
-      if (isRecordNotFound(err)) {
-        throw new EventNotFoundError();
-      }
-      throw err;
-    }
+  async deleteIfNoConfirmedBookings(id: string): Promise<boolean> {
+    const { count } = await prisma.event.deleteMany({
+      where: { id, bookings: { none: { status: "CONFIRMED" } } },
+    });
+    return count > 0;
   },
 
   /**
