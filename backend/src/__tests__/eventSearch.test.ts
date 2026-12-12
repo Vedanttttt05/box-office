@@ -259,6 +259,82 @@ describe("GET /api/events/search", () => {
     });
   });
 
+  describe("input validation", () => {
+    const BAD_FROM = "from must be a valid ISO 8601 date or date-time";
+    const BAD_TO = "to must be a valid ISO 8601 date or date-time";
+    const FROM_AFTER_TO = "from must not be after to";
+    const BAD_CATEGORY = "Category must be one of CONCERT, CONFERENCE, SPORTS, THEATRE";
+    const BAD_MIN_PRICE = "minPrice must be a number of 0 or more";
+    const BAD_MAX_PRICE = "maxPrice must be a number of 0 or more";
+    const MIN_ABOVE_MAX = "minPrice must not be greater than maxPrice";
+
+    it.each([
+      ["from is not a date", { from: "not-a-date" }, BAD_FROM],
+      ["to is not a date", { to: "not-a-date" }, BAD_TO],
+      ["from is after to", { from: daysFromNow(7), to: daysFromNow(3) }, FROM_AFTER_TO],
+      ["the category is not a known one", { category: "COMEDY" }, BAD_CATEGORY],
+      ["minPrice is negative", { minPrice: "-1" }, BAD_MIN_PRICE],
+      ["minPrice is not a number", { minPrice: "abc" }, BAD_MIN_PRICE],
+      ["maxPrice is negative", { maxPrice: "-1" }, BAD_MAX_PRICE],
+      ["maxPrice is not a number", { maxPrice: "abc" }, BAD_MAX_PRICE],
+      ["minPrice is greater than maxPrice", { minPrice: "300", maxPrice: "100" }, MIN_ABOVE_MAX],
+    ])("rejects with 400 when %s", async (_case, query, message) => {
+      const res = await search(query);
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: { code: "VALIDATION_ERROR", message } });
+    });
+
+    it("rejects a parameter given more than once with 400", async () => {
+      const res = await request(app)
+        .get("/api/events/search?name=rock&name=jazz")
+        .set("Authorization", `Bearer ${tokenFor("USER")}`);
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: { code: "VALIDATION_ERROR", message: "name must be a single value" } });
+    });
+
+    describe("empty values", () => {
+      beforeEach(async () => {
+        await insertEvent({ code: "SOONEST", startsInDays: 1 });
+        await insertEvent({ code: "LATER", startsInDays: 5 });
+        await insertEvent({ code: "PAST", startsInDays: -1 });
+      });
+
+      it("treats an empty minPrice as no filter", async () => {
+        const res = await search({ minPrice: "" });
+
+        expect(res.status).toBe(200);
+        expect(codesOf(res)).toEqual(["SOONEST", "LATER"]);
+      });
+
+      it("treats every filter left empty as no filter and returns all upcoming events", async () => {
+        const res = await search({
+          name: "",
+          venue: "",
+          category: "",
+          from: "",
+          to: "",
+          minPrice: "",
+          maxPrice: "",
+        });
+
+        expect(res.status).toBe(200);
+        expect(codesOf(res)).toEqual(["SOONEST", "LATER"]);
+      });
+    });
+
+    it("accepts a from later on the same day as a date-only to", async () => {
+      const stored = await insertEvent({ code: "DAY_5", startsInDays: 5 });
+      const day = stored.startsAt.toISOString().slice(0, 10);
+
+      const res = await search({ from: `${day}T00:00:00.000Z`, to: day });
+
+      expect(res.status).toBe(200);
+      expect(codesOf(res)).toEqual(["DAY_5"]);
+    });
+  });
+
   describe("access control", () => {
     beforeEach(async () => {
       await insertEvent({ code: "TOMORROW" });
