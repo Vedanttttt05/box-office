@@ -182,4 +182,27 @@ describe("POST /api/events/:id/book", () => {
       expect((await prisma.event.findUnique({ where: { id: event.id } }))!.seatsAvailable).toBe(50);
     });
   });
+
+  describe("when two people book the last seat at the same time", () => {
+    it("lets exactly one of them have it and never takes the seats below 0", async () => {
+      // Inserted together so the pool already holds a database connection for each booking;
+      // otherwise the second booking waits for a new connection and never overlaps the first.
+      const [alice, bob] = await Promise.all([insertUser("alice@example.com"), insertUser("bob@example.com")]);
+      const event = await insertEvent({ code: "ROCK-2027", seatsAvailable: 1 });
+
+      // Both requests are in flight together; neither waits for the other.
+      const responses = await Promise.all([
+        bookAs(alice, event.id, { tickets: 1 }),
+        bookAs(bob, event.id, { tickets: 1 }),
+      ]);
+
+      const statuses = responses.map((res) => res.status).sort();
+      expect(statuses).toEqual([201, 409]);
+      const loser = responses.find((res) => res.status === 409)!;
+      expect(loser.body).toEqual({ error: { code: "NOT_ENOUGH_SEATS", message: "Not enough seats available" } });
+
+      expect(await prisma.booking.count()).toBe(1);
+      expect((await prisma.event.findUnique({ where: { id: event.id } }))!.seatsAvailable).toBe(0);
+    });
+  });
 });
