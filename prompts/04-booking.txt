@@ -1,0 +1,3598 @@
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   D:\Codes\event-ticket-booking-system
+
+
+❯ for booking with tdd                                                          
+  refer claude.md                                                               
+  POST /api/events/:id/book: Book tickets for an event. The request body        
+  carries the                                                                   
+  number of tickets, e.g. { "tickets": 2 }, and seats available decrease by     
+  that amount.                                                                  
+                                                                                
+  logged in user can book red one step by step                                  
+                                                                                
+  user book ticket seat go down                                                 
+  totl price is booking price while booking times tickets if admin changes the  
+  price later the total remains same                                            
+  tickets should be whole number                                                
+  tickets more than seat available gives not enough seat and booking the exact  
+  remaining leaves 0 seats                                                      
+  event already started                                                         
+  event doesnt exist and no login                                               
+  two people booking last seat at exact time then only one should succed and    
+  the seat count should not go below  0                                         
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● Both containers are healthy. Since Booking.userId is a foreign key to User,
+  the test has to create a real user and sign a token for that id instead of
+  using tokenFor("USER"); the first red step checks that a signed-in user's
+  booking lowers the seat count and fixes the price. · summary
+
+● Write(backend\src\__tests__\booking.test.ts)
+  ⎿  Wrote 68 lines to backend\src\__tests__\booking.test.ts
+      1 import jwt from "jsonwebtoken";
+      2 import request from "supertest";
+      3 import app from "../app";
+      4 import { prisma } from "../lib/prisma";
+      5 import { clearEvents, insertEvent, tokenFor } from "./support/fix
+        tures";
+      6 
+      7 /** Inserts a real USER account, since every booking must point a
+        t an existing user. */
+      8 const insertUser = (email = "alice@example.com") =>
+     … +60 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The second test fails on a misleading Prisma error about id: undefined, so I'm
+  making the booking call assert 201 first to expose that the route doesn't
+  exist yet. · summary
+
+● Update(backend\src\__tests__\booking.test.ts)
+  ⎿  Added 1 line, removed 1 line
+      54    it("keeps the total at the price paid when an admin changes t
+          he price later", async () => {
+      55      const alice = await insertUser();
+      56      const event = await insertEvent({ code: "ROCK-2027", price:
+           250 });
+      57 -    const booked = await bookAs(alice, event.id, { tickets: 2 }
+         -);                                                             
+      57 +    const booked = await bookAs(alice, event.id, { tickets: 2 }
+         +).expect(201);                                                 
+      58 
+      59      await request(app)
+      60        .put(`/api/events/${event.id}`)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Red step 1 is ready but not committed. Both tests fail for the expected
+  reason: the route doesn't exist yet, so the request gets 404 instead of 201.
+  The other 151 tests in the suite still pass.
+
+  The new file is src/__tests__/booking.test.ts. It has two tests:
+
+  1. Booking takes the seats. A signed-in user (a real database user, as
+     explained above) books 2 tickets for an event priced at 250 with 50 seats.
+     The expected answer is 201 with { id, eventId, userId, tickets: 2, 
+     totalPrice: 500, status: "CONFIRMED", bookedAt }. The test also checks that
+     the booking is saved with a total of 500 and that the event drops to 48
+     seats.
+  2. The total stays the same after a price change. After the booking, an admin
+     changes the price to 999 with PUT. The saved booking's total must still
+     be 500.
+
+  ● books the tickets for the signed-in user, answers 201 and takes the seats
+      Expected: 201   Received: 404
+  ● keeps the total at the price paid when an admin changes the price later
+      expected 201 "Created", got 404 "Not Found"
+  Tests: 2 failed, 2 total
+
+  Once green step 1 lands, the second test will pass right away. That's because
+  the total is saved at booking time and never recalculated. I put it in this
+  red commit so it starts out failing for a real reason, instead of being added
+  later as a test that never failed.
+
+  Proposed commit:
+  test: add failing tests for booking tickets on POST /api/events/:id/book
+
+  A signed-in user books tickets: the booking is stored with the total
+  fixed at price x tickets, the event loses that many seats, and a later
+  price change by an admin leaves the total as it was.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  These are the red steps still to come, one at a time:
+  - Tickets must be a whole number.
+  - Asking for more tickets than there are seats gets a "not enough seats"
+    error, and booking exactly the remaining seats leaves 0.
+  - The event has already started.
+  - The event doesn't exist, and no one is signed in.
+  - Two people book the last seat at the same moment: only one succeeds, and the
+    count never goes below 0.
+
+  Shall I commit this red step and go on to green step 1?
+
+✻ Cogitated for 1m 17s · done 2:59 PM
+
+❯ commit and go to green                                                        
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Committed as 3b40599; I'm now adding the minimal bookings route, controller,
+  service and repository, leaving validation and seat or start-time checks for
+  later red steps. · summary
+
+  Read 1 file (ctrl+o to expand)
+
+● Write(backend\src\repositories\bookingRepository.ts)
+  ⎿  Wrote 22 lines to backend\src\repositories\bookingRepository.ts
+       1 import { prisma } from "../lib/prisma";
+       2 import type { Booking } from "../generated/prisma/client";
+       3 
+       4 /** Persistence access for bookings. The only booking module tha
+         t talks to Prisma. */
+       5 export const bookingRepository = {
+       6   /**
+       7    * Books tickets for a user in one transaction: takes the seat
+         s from the
+       8    * event and stores the booking with the total fixed at the cu
+     … +15 lines (ctrl+o to expand)
+
+● Write(backend\src\services\bookingService.ts)
+  ⎿  Wrote 33 lines to backend\src\services\bookingService.ts
+       1 import type { Booking } from "../generated/prisma/client";
+       2 import { bookingRepository } from "../repositories/bookingReposi
+         tory";
+       3 
+       4 /** The booking as the API exposes it: total price as a plain nu
+         mber. */
+       5 export interface PublicBooking {
+       6   id: string;
+       7   eventId: string;
+       8   userId: string;
+     … +25 lines (ctrl+o to expand)
+
+● Write(backend\src\controllers\bookingController.ts)
+  ⎿  Wrote 14 lines to backend\src\controllers\bookingController.ts
+       1 import type { Request, Response } from "express";
+       2 import { bookingService } from "../services/bookingService";
+       3 
+       4 /**
+       5  * Translates booking requests into booking service calls and re
+         sults into responses.
+       6  * Errors propagate to the central error middleware (Express 5 f
+         orwards async rejections).
+       7  */
+       8 export const bookingController = {
+     … +6 lines (ctrl+o to expand)
+
+● Bash(sed -i 's#^import { eventController } from
+      "../controllers/eventController";#import { bookingController } from
+      "../controllers/bookingController";\nimport { eve…)
+  ⎿  warning: in the working copy of 'backend/src/routes/events.ts', LF wil
+     l be replaced by CRLF the next time Git touches it
+     diff --git a/backend/src/routes/events.ts b/backend/src/routes/events.
+     … +17 lines (ctrl+o to expand)
+  ⎿  Updated backend\src\routes\events.ts +2
+      1  import { Router } from "express";
+      2 +import { bookingController } from "../controllers/bookingControl
+        +ler";                                                           
+      3  import { eventController } from "../controllers/eventController"
+         ;
+      4  import { requireAuth } from "../middleware/requireAuth";
+      5  import { requireRole } from "../middleware/requireRole";
+     ...
+      15  router.post("/", requireAuth, requireRole("ADMIN"), validateBod
+          y(createEventSchema), eventController.create);
+      16  router.put("/:id", requireAuth, requireRole("ADMIN"), validateB
+          ody(updateEventSchema), eventController.update);
+      17  router.delete("/:id", requireAuth, requireRole("ADMIN"), eventC
+          ontroller.delete);
+      18 +router.post("/:id/book", requireAuth, bookingController.book); 
+      19 
+      20  export default router;
+  ⎿  (timeout 3m)
+
+● Green step 1 is ready but not committed. All 153 tests pass across the 10
+  suites, and the TypeScript type check (tsc) is clean.
+
+  What changed:
+  - src/routes/events.ts: added router.post("/:id/book", requireAuth, 
+    bookingController.book).
+  - src/controllers/bookingController.ts: passes the signed-in user's id, the
+    event id from the URL and tickets from the body to the service, then answers
+    201 with the booking.
+  - src/services/bookingService.ts: calls the repository and returns the booking
+    in its API shape, with totalPrice as a plain number.
+  - src/repositories/bookingRepository.ts: works in one database transaction. It
+    reads the event, lowers seatsAvailable by the number of tickets, and saves
+    the booking with totalPrice = event.price × tickets. Because the total is
+    computed once and saved, a later price change doesn't touch it.
+
+  Some things are deliberately missing so the next red steps can drive them:
+  - No check that tickets is a whole number.
+  - No seat-count check.
+  - No start-time check.
+  - No not-found error: a missing event currently throws Prisma's error and
+    comes back as 500.
+  - No protection against two people booking at once.
+
+  Proposed commit:
+  feat: add POST /api/events/:id/book to book tickets
+
+  The signed-in user's booking is stored with the total fixed at the
+  event's current price times the tickets, and the event loses that many
+  seats, both in one transaction.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  I don't think this step needs a refactor. The one cleanup I'd consider is
+  moving insertUser and tokenOf into support/fixtures.ts once a second test file
+  needs them.
+
+  Shall I commit this green step and write red step 2 (tickets must be a whole
+  number)?
+
+✻ Worked for 54s · done 3:02 PM
+
+※ recap: We're building POST /api/events/:id/book with test-first steps; the first failing tests are committed and the code that passes them works (all 153 tests pass) but isn't committed yet. Next: your go-ahead to commit it and write the whole-number tickets test. (turn off recaps in /config)
+
+❯ commit and go to next red                                                     
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Committed as 627a7f7. Next, red step 2: tickets must be a whole number of at 
+  least 1.
+
+● Update(backend\src\__tests__\booking.test.ts)
+  ⎿  Added 25 lines
+      65      const stored = await prisma.booking.findUnique({ where: { i
+          d: booked.body.id } });
+      66      expect(stored!.totalPrice.toNumber()).toBe(500);
+      67    });
+      68 +                                                               
+      69 +  describe("validation of tickets", () => {                    
+      70 +    const BAD_TICKETS = {                                      
+      71 +      error: { code: "VALIDATION_ERROR", message: "Tickets must
+         + be a whole number of at least 1" },                           
+      72 +    };                                                         
+      73 +                                                               
+      74 +    it.each([                                                  
+      75 +      ["is missing", {}],                                      
+      76 +      ["is zero", { tickets: 0 }],                             
+      77 +      ["is negative", { tickets: -2 }],                        
+      78 +      ["has a fraction", { tickets: 1.5 }],                    
+      79 +      ["is a numeric string", { tickets: "2" }],               
+      80 +      ["is null", { tickets: null }],                          
+      81 +    ])("answers 400 when tickets %s and books nothing", async (
+         +_case, body) => {                                              
+      82 +      const alice = await insertUser();                        
+      83 +      const event = await insertEvent({ code: "ROCK-2027" });  
+      84 +                                                               
+      85 +      const res = await bookAs(alice, event.id, body);         
+      86 +                                                               
+      87 +      expect(res.status).toBe(400);                            
+      88 +      expect(res.body).toEqual(BAD_TICKETS);                   
+      89 +      expect(await prisma.booking.count()).toBe(0);            
+      90 +      expect((await prisma.event.findUnique({ where: { id: even
+         +t.id } }))!.seatsAvailable).toBe(50);                          
+      91 +    });                                                        
+      92 +  });                                                          
+      93  });
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● Red step 2 is ready but not committed. All 6 new tests fail because nothing
+  checks tickets yet. The 2 tests from step 1 still pass.
+
+  Added to src/__tests__/booking.test.ts: for each bad value below, the test
+  expects 400 with
+  { error: { code: "VALIDATION_ERROR", message: "Tickets must be a whole number 
+  of at least 1" } }.
+  It also checks that no booking is saved and the event still has 50 seats.
+
+  ┌─────────┬────────────┬──────────────────────────────────────────────────┐
+  │ tickets │    Now     │                       Why                        │
+  │         │  answers   │                                                  │
+  ├─────────┼────────────┼──────────────────────────────────────────────────┤
+  │ missing │ 500        │ Prisma rejects undefined as the amount to        │
+  │         │            │ subtract                                         │
+  ├─────────┼────────────┼──────────────────────────────────────────────────┤
+  │ 0       │ 201        │ Saves a 0-ticket booking                         │
+  ├─────────┼────────────┼──────────────────────────────────────────────────┤
+  │ -2      │ 201        │ Saves the booking and adds 2 seats back          │
+  ├─────────┼────────────┼──────────────────────────────────────────────────┤
+  │ 1.5     │ 201        │ Postgres quietly rounds it to a whole number     │
+  ├─────────┼────────────┼──────────────────────────────────────────────────┤
+  │ "2"     │ 500        │ Prisma: "Expected Int, provided String"          │
+  ├─────────┼────────────┼──────────────────────────────────────────────────┤
+  │ null    │ 500        │ Prisma rejects it                                │
+  └─────────┴────────────┴──────────────────────────────────────────────────┘
+
+  The negative and fraction rows show these are real bugs, not just tidiness.
+  With -2, a user could add seats to an event.
+
+  The message follows the wording the event schema already uses for seats
+  ("Seats available must be a whole number of at least 1").
+
+  Proposed commit:
+  test: add failing tests for validating tickets on POST /api/events/:id/book
+
+  Tickets must be a whole number of at least 1; anything else is a 400
+  VALIDATION_ERROR that books nothing and leaves the seats untouched.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Shall I commit this red step and go on to green step 2?
+
+✻ Crunched for 1m 4s · done 3:11 PM
+
+❯ yes                                                                           
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Committed as 7d08993. Now green step 2: a Zod schema for the booking body,
+  enforced by the existing validateBody middleware.
+● Write(backend\src\validation\bookingSchemas.ts)
+  ⎿  Wrote 10 lines to backend\src\validation\bookingSchemas.ts
+       1 import { z } from "zod";
+       2 
+       3 const BAD_TICKETS = "Tickets must be a whole number of at least 
+         1";
+       4 
+       5 /** Body of POST /api/events/:id/book. */
+       6 export const bookTicketsSchema = z.object({
+       7   tickets: z.int({ error: BAD_TICKETS }).min(1, BAD_TICKETS),
+       8 });
+       9 
+     … +1 line (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Green step 2 is ready but not committed. All 159 tests pass across the 10
+  suites, and the type check is clean.
+
+  What changed:
+  - src/validation/bookingSchemas.ts (new file): bookTicketsSchema = z.object({ 
+    tickets: z.int({ error: BAD_TICKETS }).min(1, BAD_TICKETS) }). z.int rejects
+    a missing value, null, strings and fractions. .min(1) rejects 0 and
+    negative numbers. All of them get the same message.
+  - src/routes/events.ts: the book route now runs
+    validateBody(bookTicketsSchema) after requireAuth. A request with no token
+    therefore gets 401 before its body is checked, the same as the other routes.
+  - src/controllers/bookingController.ts: reads tickets from the checked body
+    (req.body as BookTicketsInput), the same way eventController does.
+
+  One gap is left open: there's no upper limit on tickets. A number too big for
+  the database (above about 2.1 billion) would still come back as 500. The "not
+  enough seats" step will close that, because no event has that many seats.
+
+  Proposed commit:
+  feat: validate tickets on POST /api/events/:id/book
+
+  Tickets must be a whole number of at least 1, checked by Zod before the
+  booking is attempted, so bad input is a 400 VALIDATION_ERROR rather
+  than a 500 or a booking that gives seats back.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Shall I commit this green step and write red step 3 ("not enough seats", and
+  booking exactly the remaining seats leaves 0)?
+
+✻ Crunched for 48s · done 3:13 PM
+
+❯ commit and go to next red also add test with 3000000000 tickets 400 or 409    
+  not 500                                                                       
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Committed as 99e6958. For red step 3, the tests need events with a chosen
+  number of seats, so the insertEvent fixture must accept seatsAvailable.
+
+  Read 2 files (ctrl+o to expand)
+
+● Update(backend\src\__tests__\support\fixtures.ts)
+  ⎿  Added 1 line
+      22    /** Negative for events that have already started. Defaults t
+          o 1 (tomorrow). */
+      23    startsInDays?: number;
+      24    price?: number;
+      25 +  seatsAvailable?: number;                                     
+      26  }
+      27 
+      28  /**
+
+● Update(backend\src\__tests__\booking.test.ts)
+  ⎿  Added 40 lines
+       90        expect((await prisma.event.findUnique({ where: { id: eve
+           nt.id } }))!.seatsAvailable).toBe(50);
+       91      });
+       92    });
+       93 +                                                              
+       94 +  describe("seat availability", () => {                       
+       95 +    const NOT_ENOUGH_SEATS = { error: { code: "NOT_ENOUGH_SEAT
+          +S", message: "Not enough seats available" } };                
+       96 +                                                              
+       97 +    it.each([                                                 
+       98 +      ["one more than the seats left", 4],                    
+       99 +      ["far more than the database can count (3,000,000,000)",
+          + 3_000_000_000],                                              
+      100 +    ])("answers 409 when the tickets are %s and books nothing"
+          +, async (_case, tickets) => {                                 
+      101 +      const alice = await insertUser();                       
+      102 +      const event = await insertEvent({ code: "ROCK-2027", sea
+          +tsAvailable: 3 });                                            
+      103 +                                                              
+      104 +      const res = await bookAs(alice, event.id, { tickets }); 
+      105 +                                                              
+      106 +      expect(res.status).toBe(409);                           
+      107 +      expect(res.body).toEqual(NOT_ENOUGH_SEATS);             
+      108 +      expect(await prisma.booking.count()).toBe(0);           
+      109 +      expect((await prisma.event.findUnique({ where: { id: eve
+          +nt.id } }))!.seatsAvailable).toBe(3);                         
+      110 +    });                                                       
+      111 +                                                              
+      112 +    it("lets a user book exactly the seats left, leaving 0", a
+          +sync () => {                                                  
+      113 +      const alice = await insertUser();                       
+      114 +      const event = await insertEvent({ code: "ROCK-2027", sea
+          +tsAvailable: 3 });                                            
+      115 +                                                              
+      116 +      const res = await bookAs(alice, event.id, { tickets: 3 }
+          +);                                                            
+      117 +                                                              
+      118 +      expect(res.status).toBe(201);                           
+      119 +      expect((await prisma.event.findUnique({ where: { id: eve
+          +nt.id } }))!.seatsAvailable).toBe(0);                         
+      120 +    });                                                       
+      121 +                                                              
+      122 +    it("answers 409 when the event is sold out", async () => {
+      123 +      const alice = await insertUser();                       
+      124 +      const event = await insertEvent({ code: "ROCK-2027", sea
+          +tsAvailable: 0 });                                            
+      125 +                                                              
+      126 +      const res = await bookAs(alice, event.id, { tickets: 1 }
+          +);                                                            
+      127 +                                                              
+      128 +      expect(res.status).toBe(409);                           
+      129 +      expect(res.body).toEqual(NOT_ENOUGH_SEATS);             
+      130 +      expect(await prisma.booking.count()).toBe(0);           
+      131 +    });                                                       
+      132 +  });                                                         
+      133  });
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Red step 3 is ready but not committed. Three of the four new tests fail for
+  the expected reason, and one passes already (explained below).
+
+  Fixture change: EventFixture in support/fixtures.ts now accepts
+  seatsAvailable. insertEvent already passed extra fields through to the
+  database, so only the type changed.
+
+  New tests in booking.test.ts (each event starts with 3 seats unless stated):
+
+  ┌───────────────────────┬─────────────────────────────┬───────────────────┐
+  │         Test          │           Expects           │    Now answers    │
+  ├───────────────────────┼─────────────────────────────┼───────────────────┤
+  │ 4 tickets (one more   │ 409 NOT_ENOUGH_SEATS, no    │ 201: the event    │
+  │ than the 3 left)      │ booking, still 3 seats      │ drops to −1 seats │
+  ├───────────────────────┼─────────────────────────────┼───────────────────┤
+  │                       │ 409 NOT_ENOUGH_SEATS, no    │ 500: Prisma       │
+  │ 3,000,000,000 tickets │ booking, still 3 seats      │ rejects a number  │
+  │                       │                             │ that big          │
+  ├───────────────────────┼─────────────────────────────┼───────────────────┤
+  │ Event has 0 seats,    │ 409 NOT_ENOUGH_SEATS, no    │ 201: the event    │
+  │ book 1                │ booking                     │ drops to −1 seats │
+  ├───────────────────────┼─────────────────────────────┼───────────────────┤
+  │ Exactly the 3 left    │ 201, seats become 0         │ passes already    │
+  └───────────────────────┴─────────────────────────────┴───────────────────┘
+
+  The error body is { error: { code: "NOT_ENOUGH_SEATS", message: "Not enough 
+  seats available" } }.
+
+  Why 409 for 3,000,000,000, not 400: you asked for either 400 or 409. I chose
+  409 because 3,000,000,000 is a valid whole number, so it isn't bad input. It's
+  simply more than the seats left, which is the same situation as asking for 4
+  when 3 remain. This also tells me something about the next green step: it must
+  compare tickets with the seats in application code before writing to the
+  database. Otherwise Prisma sees the huge number and gives a 500.
+
+  The exact-seats test passes before any code change. The current code has no
+  seat check at all, so booking exactly the seats left already works. I kept it
+  because you asked for it, and because it guards the boundary in the next step.
+  If the check were written as tickets >= seatsAvailable instead of >, this
+  test would catch the off-by-one. The commit still contains three failing
+  tests, so it remains a real red step.
+
+  Proposed commit:
+  test: add failing tests for seat availability on POST /api/events/:id/book
+
+  Booking more tickets than the seats left, including a count too large
+  for the database to hold, or booking a sold-out event is a 409
+  NOT_ENOUGH_SEATS that books nothing. Booking exactly the seats left
+  succeeds and leaves 0.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Shall I commit this red step and go on to green step 3?
+
+✻ Cogitated for 43s · done 3:17 PM
+
+❯ yes                                                                           
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Committed as d33f894. Now green step 3: a NotEnoughSeatsError, and a check
+  inside the booking transaction before anything is written.
+
+● Write(backend\src\errors\bookingErrors.ts)
+  ⎿  Wrote 8 lines to backend\src\errors\bookingErrors.ts
+      1 import { AppError } from "./AppError";
+      2 
+      3 /** A booking asked for more tickets than the event has seats lef
+        t. */
+      4 export class NotEnoughSeatsError extends AppError {
+      5   constructor() {
+      6     super(409, "NOT_ENOUGH_SEATS", "Not enough seats available");
+      7   }
+      8 }
+
+  Read 1 file (ctrl+o to expand)
+
+● Update(backend\src\repositories\bookingRepository.ts)
+  ⎿  Added 6 lines
+       1  import { prisma } from "../lib/prisma";
+       2  import type { Booking } from "../generated/prisma/client";
+       3 +import { NotEnoughSeatsError } from "../errors/bookingErrors"; 
+       4 
+       5  /** Persistence access for bookings. The only booking module th
+          at talks to Prisma. */
+       6  export const bookingRepository = {
+       7    /**
+       8     * Books tickets for a user in one transaction: takes the sea
+          ts from the
+       9     * event and stores the booking with the total fixed at the c
+          urrent price.
+      10 +   * @throws NotEnoughSeatsError when the event has fewer seats
+         + left than tickets.                                            
+      11     */
+      12    create(userId: string, eventId: string, tickets: number): Pro
+          mise<Booking> {
+      13      return prisma.$transaction(async (tx) => {
+      14        const event = await tx.event.findUniqueOrThrow({ where: {
+           id: eventId } });
+      15 +      // Checked before any write, so a count too large for an 
+         +Int column never reaches the database.                         
+      16 +      if (tickets > event.seatsAvailable) {                    
+      17 +        throw new NotEnoughSeatsError();                       
+      18 +      }                                                        
+      19        await tx.event.update({
+      20          where: { id: eventId },
+      21          data: { seatsAvailable: { decrement: tickets } },
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Green step 3 is ready but not committed. All 163 tests pass across the 10
+  suites, and the type check is clean.
+
+  What changed:
+  - src/errors/bookingErrors.ts (new file): NotEnoughSeatsError, which answers
+    409 with code NOT_ENOUGH_SEATS and message "Not enough seats available".
+  - src/repositories/bookingRepository.ts: after reading the event, the
+    transaction throws NotEnoughSeatsError when tickets > event.seatsAvailable.
+    The check runs before anything is written, so 3,000,000,000 never reaches
+    the database and comes back as 409 instead of 500. Using > (not >=) keeps
+    the exact-seats booking working, so the event can still drop to 0.
+
+  Still not safe for simultaneous bookings. The code reads the seat count,
+  checks it, then lowers it. Two simultaneous requests can both see 1 seat left,
+  both pass the check, and both book, leaving −1. That's exactly what the last
+  red step (two people booking the last seat) is meant to expose, so I've left
+  it alone here.
+
+  Proposed commit:
+  feat: refuse bookings with more tickets than seats left
+
+  The booking transaction checks the event's remaining seats before
+  writing anything and throws NotEnoughSeatsError (409 NOT_ENOUGH_SEATS)
+  when the tickets exceed them, so even counts too large for the
+  database are refused cleanly instead of failing with a 500.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Shall I commit this green step and write red step 4 (booking an event that has
+  already started)?
+
+✻ Cogitated for 47s · done 3:18 PM
+
+❯ yes                                                                           
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Committed as 5891063. Now red step 4: booking an event that has already 
+  started.
+
+● Update(backend\src\__tests__\booking.test.ts)
+  ⎿  Added 19 lines
+      130        expect(await prisma.booking.count()).toBe(0);
+      131      });
+      132    });
+      133 +                                                              
+      134 +  describe("when the event has already started", () => {      
+      135 +    it.each([                                                 
+      136 +      ["an hour ago", -1 / 24],                               
+      137 +      ["yesterday", -1],                                      
+      138 +    ])("answers 409 when it started %s and books nothing", asy
+          +nc (_case, startsInDays) => {                                 
+      139 +      const alice = await insertUser();                       
+      140 +      const event = await insertEvent({ code: "ROCK-2027", sta
+          +rtsInDays });                                                 
+      141 +                                                              
+      142 +      const res = await bookAs(alice, event.id, { tickets: 2 }
+          +);                                                            
+      143 +                                                              
+      144 +      expect(res.status).toBe(409);                           
+      145 +      expect(res.body).toEqual({                              
+      146 +        error: { code: "EVENT_ALREADY_STARTED", message: "Even
+          +t has already started" },                                     
+      147 +      });                                                     
+      148 +      expect(await prisma.booking.count()).toBe(0);           
+      149 +      expect((await prisma.event.findUnique({ where: { id: eve
+          +nt.id } }))!.seatsAvailable).toBe(50);                        
+      150 +    });                                                       
+      151 +  });                                                         
+      152  });
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Red step 4 is ready but not committed. Both new tests fail for the expected
+  reason: the booking currently goes through (201) for an event that has already
+  started. The other 12 booking tests still pass.
+
+  New tests in booking.test.ts: an event that started an hour ago and one that
+  started yesterday. For each, booking 2 tickets must answer 409 with:
+  { "error": { "code": "EVENT_ALREADY_STARTED", "message": "Event has already 
+  started" } }
+  No booking may be saved, and the event must keep its 50 seats.
+
+  ● answers 409 when it started an hour ago and books nothing    Expected: 409  
+  Received: 201
+  ● answers 409 when it started yesterday and books nothing      Expected: 409  
+  Received: 201
+  Tests: 2 failed, 12 passed, 14 total
+
+  Design choices:
+  - Status 409: the request itself is valid, but the event's current state
+    doesn't allow it. That's the same reasoning as NOT_ENOUGH_SEATS.
+  - The "hour ago" case checks that the rule compares exact times, not just
+    dates. An event that started earlier today must be refused too.
+  - "Started" means startsAt is now or earlier. That matches the event list,
+    which shows only events with startsAt > now. An event at exactly this moment
+    can't be tested reliably, so there's no test for that boundary.
+
+  Proposed commit:
+  test: add failing tests for booking an event that has already started
+
+  Booking an event whose start time has passed, even by an hour, is a
+  409 EVENT_ALREADY_STARTED that books nothing and leaves the seats
+  untouched.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Shall I commit this red step and go on to green step 4?
+
+✻ Crunched for 28s · done 3:19 PM
+
+❯ yes                                                                           
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Committed as 8ad4214. Now green step 4.
+
+● Update(backend\src\errors\bookingErrors.ts)
+  ⎿  Added 7 lines
+       6      super(409, "NOT_ENOUGH_SEATS", "Not enough seats available"
+          );
+       7    }
+       8  }
+       9 +                                                               
+      10 +/** A booking was attempted for an event whose start time has p
+         +assed. */                                                      
+      11 +export class EventAlreadyStartedError extends AppError {       
+      12 +  constructor() {                                              
+      13 +    super(409, "EVENT_ALREADY_STARTED", "Event has already star
+         +ted");                                                         
+      14 +  }                                                            
+      15 +}                                                              
+  Read 1 file (ctrl+o to expand)
+
+● Update(backend\src\repositories\bookingRepository.ts)
+  ⎿  Added 7 lines, removed 2 lines
+       1  import { prisma } from "../lib/prisma";
+       2  import type { Booking } from "../generated/prisma/client";
+       3 -import { NotEnoughSeatsError } from "../errors/bookingErrors"; 
+       3 +import { EventAlreadyStartedError, NotEnoughSeatsError } from "
+         +../errors/bookingErrors";                                      
+       4 
+       5  /** Persistence access for bookings. The only booking module th
+          at talks to Prisma. */
+       6  export const bookingRepository = {
+       7    /**
+       8     * Books tickets for a user in one transaction: takes the sea
+          ts from the
+       9     * event and stores the booking with the total fixed at the c
+          urrent price.
+      10 +   * @param now The moment of booking; an event starting at or 
+         +before it has started.                                         
+      11 +   * @throws EventAlreadyStartedError when the event started at
+         + or before `now`.                                              
+      12     * @throws NotEnoughSeatsError when the event has fewer seats
+           left than tickets.
+      13     */
+      12 -  create(userId: string, eventId: string, tickets: number): Pro
+         -mise<Booking> {                                                
+      14 +  create(userId: string, eventId: string, tickets: number, now:
+         + Date): Promise<Booking> {                                     
+      15      return prisma.$transaction(async (tx) => {
+      16        const event = await tx.event.findUniqueOrThrow({ where: {
+           id: eventId } });
+      17 +      if (event.startsAt <= now) {                             
+      18 +        throw new EventAlreadyStartedError();                  
+      19 +      }                                                        
+      20        // Checked before any write, so a count too large for an 
+          Int column never reaches the database.
+      21        if (tickets > event.seatsAvailable) {
+      22          throw new NotEnoughSeatsError();
+
+● Update(backend\src\services\bookingService.ts)
+  ⎿  Added 2 lines, removed 1 line
+      26 
+      27  /** Business rules for booking tickets. */
+      28  export const bookingService = {
+      29 +  /** Only events that have not started yet can be booked. */  
+      30    async book(userId: string, eventId: string, tickets: number):
+           Promise<PublicBooking> {
+      30 -    const booking = await bookingRepository.create(userId, even
+         -tId, tickets);                                                 
+      31 +    const booking = await bookingRepository.create(userId, even
+         +tId, tickets, new Date());                                     
+      32      return toPublicBooking(booking);
+      33    },
+      34  };
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Green step 4 is ready but not committed. All 165 tests pass across the 10
+  suites, and the type check is clean.
+
+  What changed:
+  - src/errors/bookingErrors.ts: added EventAlreadyStartedError, which answers
+    409 with code EVENT_ALREADY_STARTED and message "Event has already started".
+  - src/repositories/bookingRepository.ts: create now takes a now argument and
+    throws EventAlreadyStartedError when event.startsAt <= now. This check runs
+    before the seat check and before anything is written.
+  - src/services/bookingService.ts: passes new Date() as now. That's the same
+    pattern eventService uses when it calls findUpcoming(new Date()). The
+    service decides what "now" is, and the repository only compares against it.
+
+  A side effect to note: the start-time check runs first. So a request for an
+  event that has started and also lacks seats gets EVENT_ALREADY_STARTED, not
+  NOT_ENOUGH_SEATS. That seems the more useful answer, but there's no test
+  pinning it down. Say if you'd like one.
+
+  Proposed commit:
+  feat: refuse bookings for events that have already started
+
+  The booking transaction throws EventAlreadyStartedError (409
+  EVENT_ALREADY_STARTED) when the event's start time is at or before
+  the moment of booking, before checking seats or writing anything.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Shall I commit this green step and write red step 5 (the event doesn't exist,
+  and no one is signed in)?
+
+✻ Baked for 44s · done 3:21 PM
+
+❯ yes                                                                           
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Committed as 77fc094. Now red step 5: the event doesn't exist, and no one is 
+  signed in.
+
+● Update(backend\src\__tests__\booking.test.ts)
+  ⎿  Added 33 lines
+      149        expect((await prisma.event.findUnique({ where: { id: eve
+           nt.id } }))!.seatsAvailable).toBe(50);
+      150      });
+      151    });
+      152 +                                                              
+      153 +  describe("when the event does not exist", () => {           
+      154 +    it.each([                                                 
+      155 +      ["no event has that id", "6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c
+          +3d4e5f"],                                                     
+      156 +      ["the id is not a valid UUID", "not-a-uuid"],           
+      157 +    ])("answers 404 when %s and books nothing", async (_case, 
+          +id) => {                                                      
+      158 +      const alice = await insertUser();                       
+      159 +                                                              
+      160 +      const res = await bookAs(alice, id, { tickets: 2 });    
+      161 +                                                              
+      162 +      expect(res.status).toBe(404);                           
+      163 +      expect(res.body).toEqual({ error: { code: "EVENT_NOT_FOU
+          +ND", message: "Event not found" } });                         
+      164 +      expect(await prisma.booking.count()).toBe(0);           
+      165 +    });                                                       
+      166 +  });                                                         
+      167 +                                                              
+      168 +  describe("access control", () => {                          
+      169 +    it.each([                                                 
+      170 +      ["no token is sent", undefined, { code: "AUTH_REQUIRED",
+          + message: "Authentication required" }],                       
+      171 +      ["the token is invalid", "not-a-real-token", { code: "IN
+          +VALID_TOKEN", message: "Invalid or expired token" }],         
+      172 +    ])("answers 401 when %s and books nothing", async (_case, 
+          +token, error) => {                                            
+      173 +      const event = await insertEvent({ code: "ROCK-2027" }); 
+      174 +                                                              
+      175 +      const req = request(app).post(`/api/events/${event.id}/b
+          +ook`).send({ tickets: 2 });                                   
+      176 +      if (token) req.set("Authorization", `Bearer ${token}`); 
+      177 +      const res = await req;                                  
+      178 +                                                              
+      179 +      expect(res.status).toBe(401);                           
+      180 +      expect(res.body).toEqual({ error });                    
+      181 +      expect(await prisma.booking.count()).toBe(0);           
+      182 +      expect((await prisma.event.findUnique({ where: { id: eve
+          +nt.id } }))!.seatsAvailable).toBe(50);                        
+      183 +    });                                                       
+      184 +  });                                                         
+      185  });
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Red step 5 is ready but not committed. The 2 not-found tests fail for the
+  expected reason. The 2 sign-in tests pass already.
+
+  When the event doesn't exist: two cases, a well-formed id that matches no
+  event, and "not-a-uuid". Each must answer 404 with the same body the PUT and
+  DELETE routes use, and save no booking:
+  { "error": { "code": "EVENT_NOT_FOUND", "message": "Event not found" } }
+  Right now both come back as 500. Prisma's findUniqueOrThrow throws an error
+  that isn't an AppError, so the error middleware turns it into INTERNAL_ERROR.
+
+  When no one is signed in:
+  - No token must answer 401 AUTH_REQUIRED.
+  - An invalid token must answer 401 INVALID_TOKEN.
+
+  In both cases no booking may be saved, and the event must keep its 50 seats.
+
+  ● answers 404 when no event has that id and books nothing        Expected: 404
+   Received: 500
+  ● answers 404 when the id is not a valid UUID and books nothing  Expected: 404
+   Received: 500
+  Tests: 2 failed, 16 passed, 18 total
+
+  The two sign-in tests pass already. The route has used requireAuth since green
+  step 1, because the booking needs the signed-in user's id. These tests
+  protect that rule, so it can't be dropped from the route without a test
+  failing. The commit still has 2 failing tests, so it remains a real red step.
+
+  One more gap, not covered here: a correctly signed token for a user who has
+  since been deleted. Saving the booking would break the userId foreign key and
+  come back as 500. Tell me if you want a red test for that, probably as 401.
+
+  Proposed commit:
+  test: add failing tests for booking a missing event and booking signed out
+
+  Booking an event that does not exist is a 404 EVENT_NOT_FOUND, and
+  booking without a valid token is a 401; neither books anything.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Shall I commit this red step and go on to green step 5?
+
+✻ Cogitated for 31s · done 3:22 PM
+
+❯ ya commit and do green 5 then red 6 for the race                              
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Committed as 03a4294. Now green step 5: when the event isn't found, throw
+  EventNotFoundError.
+
+  Read 1 file (ctrl+o to expand)
+
+● Update(backend\src\repositories\bookingRepository.ts)
+  ⎿  Added 1 line
+      1  import { prisma } from "../lib/prisma";
+      2  import type { Booking } from "../generated/prisma/client";
+      3  import { EventAlreadyStartedError, NotEnoughSeatsError } from ".
+         ./errors/bookingErrors";
+      4 +import { EventNotFoundError } from "../errors/eventErrors";     
+      5 
+      6  /** Persistence access for bookings. The only booking module tha
+         t talks to Prisma. */
+      7  export const bookingRepository = {
+
+● Update(backend\src\repositories\bookingRepository.ts)
+  ⎿  Added 5 lines, removed 1 line
+       9     * Books tickets for a user in one transaction: takes the sea
+          ts from the
+      10     * event and stores the booking with the total fixed at the c
+          urrent price.
+      11     * @param now The moment of booking; an event starting at or
+          before it has started.
+      12 +   * @throws EventNotFoundError when no event has that id.     
+      13     * @throws EventAlreadyStartedError when the event started at
+           or before `now`.
+      14     * @throws NotEnoughSeatsError when the event has fewer seats
+           left than tickets.
+      15     */
+      16    create(userId: string, eventId: string, tickets: number, now:
+           Date): Promise<Booking> {
+      17      return prisma.$transaction(async (tx) => {
+      17 -      const event = await tx.event.findUniqueOrThrow({ where: {
+         - id: eventId } });                                             
+      18 +      const event = await tx.event.findUnique({ where: { id: ev
+         +entId } });                                                    
+      19 +      if (!event) {                                            
+      20 +        throw new EventNotFoundError();                        
+      21 +      }                                                        
+      22        if (event.startsAt <= now) {
+      23          throw new EventAlreadyStartedError();
+      24        }
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Step 5 is green with all 169 tests passing, and I've left it uncommitted for
+  your review since it only touches bookingRepository.ts. Next I'm working on
+  red step 6, the race for the last seat. · summary
+
+● Update(backend\src\__tests__\booking.test.ts)
+  ⎿  Added 22 lines
+      182        expect((await prisma.event.findUnique({ where: { id: eve
+           nt.id } }))!.seatsAvailable).toBe(50);
+      183      });
+      184    });
+      185 +                                                              
+      186 +  describe("when two people book the last seat at the same tim
+          +e", () => {                                                   
+      187 +    it("lets exactly one of them have it and never takes the s
+          +eats below 0", async () => {                                  
+      188 +      const alice = await insertUser("alice@example.com");    
+      189 +      const bob = await insertUser("bob@example.com");        
+      190 +      const event = await insertEvent({ code: "ROCK-2027", sea
+          +tsAvailable: 1 });                                            
+      191 +                                                              
+      192 +      // Both requests are in flight together; neither waits f
+          +or the other.                                                 
+      193 +      const responses = await Promise.all([                   
+      194 +        bookAs(alice, event.id, { tickets: 1 }),              
+      195 +        bookAs(bob, event.id, { tickets: 1 }),                
+      196 +      ]);                                                     
+      197 +                                                              
+      198 +      const statuses = responses.map((res) => res.status).sort
+          +();                                                           
+      199 +      expect(statuses).toEqual([201, 409]);                   
+      200 +      const loser = responses.find((res) => res.status === 409
+          +)!;                                                           
+      201 +      expect(loser.body).toEqual({ error: { code: "NOT_ENOUGH_
+          +SEATS", message: "Not enough seats available" } });           
+      202 +                                                              
+      203 +      expect(await prisma.booking.count()).toBe(1);           
+      204 +      expect((await prisma.event.findUnique({ where: { id: eve
+          +nt.id } }))!.seatsAvailable).toBe(0);                         
+      205 +    });                                                       
+      206 +  });                                                         
+      207  });
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The race test passes in all 5 runs against the current code, so it doesn't yet
+  count as a valid failing test. I'll try more concurrent requests to see
+  whether the bug shows up. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The probe confirms the bug: with 2 people the event drops to −1 seats, and
+  with 10 it drops to −9. My test missed it because it created users one at a
+  time, so only one database connection was open; I'm switching to parallel
+  creation next to make the failure reproduce reliably. · summary
+
+● Update(backend\src\__tests__\booking.test.ts)
+  ⎿  Added 3 lines, removed 2 lines
+      185 
+      186    describe("when two people book the last seat at the same tim
+           e", () => {
+      187      it("lets exactly one of them have it and never takes the s
+           eats below 0", async () => {
+      188 -      const alice = await insertUser("alice@example.com");    
+      189 -      const bob = await insertUser("bob@example.com");        
+      188 +      // Inserted together so the pool already holds a databas
+          +e connection for each booking;                                
+      189 +      // otherwise the second booking waits for a new connecti
+          +on and never overlaps the first.                              
+      190 +      const [alice, bob] = await Promise.all([insertUser("alic
+          +e@example.com"), insertUser("bob@example.com")]);             
+      191        const event = await insertEvent({ code: "ROCK-2027", sea
+           tsAvailable: 1 });
+      192 
+      193        // Both requests are in flight together; neither waits f
+           or the other.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● I've done green step 5 and red step 6, but neither is committed. They touch
+  different files, so they can go in as two separate commits.
+
+  Green step 5: missing event gives 404
+
+  src/repositories/bookingRepository.ts: the event lookup now uses findUnique
+  instead of findUniqueOrThrow. When no event matches, it throws the existing
+  EventNotFoundError (404 EVENT_NOT_FOUND), the same error PUT and DELETE use.
+  With that change, all 169 tests passed.
+
+  feat: answer 404 when booking a missing event
+
+  The booking transaction throws EventNotFoundError when no event has the
+  id, instead of letting Prisma's not-found error become a 500.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Red step 6: two people booking the last seat
+
+  New test: Alice and Bob each book 1 ticket for an event with 1 seat left. Both
+  requests are sent together with Promise.all. The test expects:
+  - One request gets 201 and the other gets 409 NOT_ENOUGH_SEATS (full error
+    body checked).
+  - Only 1 booking is saved.
+  - The event ends with 0 seats, not −1.
+
+  Right now both get 201:
+  - Expected: [201, 409]
+  + Received: [201, 201]
+  Tests: 1 failed, 169 passed, 170 total
+
+  Getting the test to fail reliably took one fix. My first version passed 5
+  times out of 5 against the buggy code. That wasn't luck: the second booking
+  had to open a new database connection, and by the time it had one, the first
+  booking was finished. A separate probe showed the bug is real, with 2 people
+  leaving −1 seats and 10 people leaving −9. The fix was to create Alice and Bob
+  in parallel, which opens two connections before the bookings start. There's a
+  comment in the test explaining why. After that change it failed 10 times out
+  of 10.
+
+  test: add failing test for two people booking the last seat at once
+
+  Two simultaneous bookings for an event's last seat must not both
+  succeed: exactly one gets it, the other gets 409 NOT_ENOUGH_SEATS, and
+  the seats never go below 0.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  The fix I'd write for green step 6: make taking the seats and checking them a
+  single database operation. Postgres would only lower the seat count when
+  enough seats remain (UPDATE … WHERE seatsAvailable >= tickets). If that
+  changes no rows, the booking throws NotEnoughSeatsError. The other option is
+  to lock the event's row while reading it (SELECT … FOR UPDATE). I prefer the
+  first because it's simpler and doesn't make other bookings wait.
+
+  Shall I commit green step 5 and red step 6 as these two separate commits, then
+  write green step 6?
+
+✻ Sautéed for 4m 7s · done 3:31 PM
+
+❯ yes commit both seperately  and do green 6  make sure the 3000000000  would   
+  give 409 after change                                                         
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Both are committed: green step 5 as 03a5dfc and red step 6 as a08bb88. Now
+  green step 6:
+  Read 1 file (ctrl+o to expand)
+
+● Update(backend\src\repositories\bookingRepository.ts)
+  ⎿  Added 11 lines, removed 3 lines
+      22        if (event.startsAt <= now) {
+      23          throw new EventAlreadyStartedError();
+      24        }
+      25 -      // Checked before any write, so a count too large for an 
+         -Int column never reaches the database.                         
+      25 +      // A first, early refusal. It also keeps a count too larg
+         +e for an Int column                                            
+      26 +      // (e.g. 3,000,000,000) away from the database, which wou
+         +ld reject it with a 500.                                       
+      27        if (tickets > event.seatsAvailable) {
+      28          throw new NotEnoughSeatsError();
+      29        }
+      29 -      await tx.event.update({                                  
+      30 -        where: { id: eventId },                                
+      30 +      // The seats read above may be stale by now: another book
+         +ing can take them in between.                                  
+      31 +      // So the seats are re-checked by the database in the sam
+         +e statement that takes them.                                   
+      32 +      // A competing booking that already updated the row holds
+         + its lock; this one waits,                                     
+      33 +      // then sees the updated count and matches no row if the 
+         +seats are gone.                                                
+      34 +      const { count } = await tx.event.updateMany({            
+      35 +        where: { id: eventId, seatsAvailable: { gte: tickets } 
+         +},                                                             
+      36          data: { seatsAvailable: { decrement: tickets } },
+      37        });
+      38 +      if (count === 0) {                                       
+      39 +        throw new NotEnoughSeatsError();                       
+      40 +      }                                                        
+      41        return tx.booking.create({
+      42          data: { userId, eventId, tickets, totalPrice: event.pri
+          ce.mul(tickets) },
+      43        });
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All 170 tests pass and the booking suite is stable across 10 runs. Next I'll
+  run the 3,000,000,000 test by name, temporarily disabling the early seat check
+  to confirm it is what keeps that test at 409. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Green step 6 passes, but it's not committed yet. The race test passes, the
+  3,000,000,000-ticket request still gets 409, and all 170 tests pass. The 19
+  booking tests passed in 10 runs out of 10.
+
+  The change, in src/repositories/bookingRepository.ts: the step that takes the
+  seats now checks the count in the same database statement. Before, the code
+  read the seat count and then lowered it in a separate step.
+  const { count } = await tx.event.updateMany({
+    where: { id: eventId, seatsAvailable: { gte: tickets } },
+    data: { seatsAvailable: { decrement: tickets } },
+  });
+  if (count === 0) {
+    throw new NotEnoughSeatsError();
+  }
+  When Alice and Bob race:
+  1. Alice's update locks the event's row.
+  2. Bob's update waits for that lock.
+  3. Once Alice's transaction finishes, Postgres re-checks Bob's condition
+     against the new count of 0. It matches no row.
+  4. Bob gets 409 NOT_ENOUGH_SEATS, and the count never goes below 0.
+
+  How 3,000,000,000 still gets 409: I kept the earlier check, tickets > 
+  event.seatsAvailable. The code comment now explains it's still needed: it
+  refuses the request before anything reaches the database. Without it, the
+  update would send 3,000,000,000 to an integer column, and Prisma would turn
+  that into a 500. To prove this, I removed that check temporarily and ran the
+  test:
+
+  === without the early check ===
+      Expected: 409
+      Received: 500
+  === restored ===
+  Tests: 19 passed, 19 total
+
+  So the existing 3,000,000,000 test will fail if anyone deletes that check
+  later as redundant. I restored the file afterwards from a backup in my scratch
+  folder. The working tree now contains only the green step 6 change.
+
+  One small trade-off: the price used for the total is read before the seats are
+  locked. If an admin changes the price at exactly the moment someone books,
+  the booking may use the old price. I think that's acceptable, since the user
+  saw that price when they chose to book.
+
+  Proposed commit:
+  fix: stop simultaneous bookings from overselling the last seats
+
+  The seats are now taken with a conditional update that only matches
+  while enough seats remain, so the database re-checks them under the
+  row lock. When two bookings race for the last seat, exactly one wins
+  and the other gets 409 NOT_ENOUGH_SEATS; the count never goes below 0.
+  The earlier check stays so counts too large for an Int column are
+  refused before they reach the database.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  All the booking cases you listed are now covered. If you want a refactor after
+  this, the obvious one is moving insertUser and tokenOf from booking.test.ts
+  into support/fixtures.ts.
+
+  Shall I commit this green step?
+
+✻ Brewed for 2m 59s · done 3:37 PM
+
+❯  commit then refactor  business rules like event started, not enough seats    
+  and price x tickets should live in the booking service the repository should  
+  only do db work... if moving them makes the code worse because of the         
+  transaction, explain why and keep it. also move insertUser and tokenOf to     
+  fixtures                                                                      
+
+  Read 2 files, ran 1 shell command (ctrl+o to expand)
+
+● The transaction's read takes no lock, so moving the rules out loses nothing,
+  and only the seat-taking update plus insert needs to stay in the repository.
+  I'll make the repository return null when seats are gone and have the service
+  raise NotEnoughSeatsError. · summary
+
+● Write(backend\src\repositories\bookingRepository.ts)
+  ⎿  Added 22 lines, removed 32 lines
+       1  import { prisma } from "../lib/prisma";
+       2 -import type { Booking } from "../generated/prisma/client";     
+       3 -import { EventAlreadyStartedError, NotEnoughSeatsError } from "
+         -../errors/bookingErrors";                                      
+       4 -import { EventNotFoundError } from "../errors/eventErrors";    
+       2 +import type { Booking, Prisma } from "../generated/prisma/clien
+         +t";                                                            
+       3 
+       4 +/** Data needed to persist a new booking. */                   
+       5 +export interface NewBooking {                                  
+       6 +  userId: string;                                              
+       7 +  eventId: string;                                             
+       8 +  tickets: number;                                             
+       9 +  totalPrice: Prisma.Decimal;                                  
+      10 +}                                                              
+      11 +                                                               
+      12  /** Persistence access for bookings. The only booking module th
+          at talks to Prisma. */
+      13  export const bookingRepository = {
+      14    /**
+       9 -   * Books tickets for a user in one transaction: takes the sea
+         -ts from the                                                    
+      10 -   * event and stores the booking with the total fixed at the c
+         -urrent price.                                                  
+      11 -   * @param now The moment of booking; an event starting at or 
+         -before it has started.                                         
+      12 -   * @throws EventNotFoundError when no event has that id.     
+      13 -   * @throws EventAlreadyStartedError when the event started at
+         - or before `now`.                                              
+      14 -   * @throws NotEnoughSeatsError when the event has fewer seats
+         - left than tickets.                                            
+      15 +   * Takes the tickets from the event's seats and stores the bo
+         +oking, in one                                                  
+      16 +   * transaction, but only while the event still has that many 
+         +seats left.                                                    
+      17 +   *                                                           
+      18 +   * The seat count is checked by the database in the same stat
+         +ement that                                                     
+      19 +   * lowers it: a competing booking that already updated the ro
+         +w holds its                                                    
+      20 +   * lock, so this one waits, then sees the new count and match
+         +es no row if                                                   
+      21 +   * the seats are gone. A count read earlier could already be 
+         +stale.                                                         
+      22 +   * @returns The stored booking, or null when too few seats we
+         +re left (nothing is written).                                  
+      23     */
+      16 -  create(userId: string, eventId: string, tickets: number, now:
+         - Date): Promise<Booking> {                                     
+      24 +  createIfSeatsLeft(data: NewBooking): Promise<Booking | null> 
+         +{                                                              
+      25      return prisma.$transaction(async (tx) => {
+      18 -      const event = await tx.event.findUnique({ where: { id: ev
+         -entId } });                                                    
+      19 -      if (!event) {                                            
+      20 -        throw new EventNotFoundError();                        
+      21 -      }                                                        
+      22 -      if (event.startsAt <= now) {                             
+      23 -        throw new EventAlreadyStartedError();                  
+      24 -      }                                                        
+      25 -      // A first, early refusal. It also keeps a count too larg
+         -e for an Int column                                            
+      26 -      // (e.g. 3,000,000,000) away from the database, which wou
+         -ld reject it with a 500.                                       
+      27 -      if (tickets > event.seatsAvailable) {                    
+      28 -        throw new NotEnoughSeatsError();                       
+      29 -      }                                                        
+      30 -      // The seats read above may be stale by now: another book
+         -ing can take them in between.                                  
+      31 -      // So the seats are re-checked by the database in the sam
+         -e statement that takes them.                                   
+      32 -      // A competing booking that already updated the row holds
+         - its lock; this one waits,                                     
+      33 -      // then sees the updated count and matches no row if the 
+         -seats are gone.                                                
+      26        const { count } = await tx.event.updateMany({
+      35 -        where: { id: eventId, seatsAvailable: { gte: tickets } 
+         -},                                                             
+      36 -        data: { seatsAvailable: { decrement: tickets } },      
+      27 +        where: { id: data.eventId, seatsAvailable: { gte: data.
+         +tickets } },                                                   
+      28 +        data: { seatsAvailable: { decrement: data.tickets } }, 
+      29        });
+      30        if (count === 0) {
+      39 -        throw new NotEnoughSeatsError();                       
+      31 +        return null;                                           
+      32        }
+      41 -      return tx.booking.create({                               
+      42 -        data: { userId, eventId, tickets, totalPrice: event.pri
+         -ce.mul(tickets) },                                             
+      43 -      });                                                      
+      33 +      return tx.booking.create({ data });                      
+      34      });
+      35    },
+      36  };
+
+● Update(backend\src\services\bookingService.ts)
+  ⎿  Added 3 lines
+      1  import type { Booking } from "../generated/prisma/client";
+      2 +import { EventAlreadyStartedError, NotEnoughSeatsError } from ".
+        +./errors/bookingErrors";                                        
+      3 +import { EventNotFoundError } from "../errors/eventErrors";     
+      4  import { bookingRepository } from "../repositories/bookingReposi
+         tory";
+      5 +import { eventRepository } from "../repositories/eventRepository
+        +";                                                              
+      6 
+      7  /** The booking as the API exposes it: total price as a plain nu
+         mber. */
+      8  export interface PublicBooking {
+
+● Update(backend\src\services\bookingService.ts)
+  ⎿  Added 26 lines, removed 2 lines
+      29 
+      30  /** Business rules for booking tickets. */
+      31  export const bookingService = {
+      32 -  /** Only events that have not started yet can be booked. */  
+      32 +  /**                                                          
+      33 +   * Books tickets on an event that has not started yet, with t
+         +he total fixed                                                 
+      34 +   * at the event's current price times the tickets; later pric
+         +e changes leave it as is.                                      
+      35 +   * @throws EventNotFoundError when no event has that id.     
+      36 +   * @throws EventAlreadyStartedError when the event's start ti
+         +me is now or past.                                             
+      37 +   * @throws NotEnoughSeatsError when the event has fewer seats
+         + left than tickets.                                            
+      38 +   */                                                          
+      39    async book(userId: string, eventId: string, tickets: number):
+           Promise<PublicBooking> {
+      34 -    const booking = await bookingRepository.create(userId, even
+         -tId, tickets, new Date());                                     
+      40 +    const event = await eventRepository.findById(eventId);     
+      41 +    if (!event) {                                              
+      42 +      throw new EventNotFoundError();                          
+      43 +    }                                                          
+      44 +    if (event.startsAt <= new Date()) {                        
+      45 +      throw new EventAlreadyStartedError();                    
+      46 +    }                                                          
+      47 +    // An early refusal from the count just read. It also keeps
+         + a count too large for                                         
+      48 +    // an Int column (e.g. 3,000,000,000) away from the databas
+         +e, which would answer 500.                                     
+      49 +    if (tickets > event.seatsAvailable) {                      
+      50 +      throw new NotEnoughSeatsError();                         
+      51 +    }                                                          
+      52 +                                                               
+      53 +    const totalPrice = event.price.mul(tickets);               
+      54 +    // The count above may be stale by now; the repository re-c
+         +hecks it as it takes the seats.                                
+      55 +    const booking = await bookingRepository.createIfSeatsLeft({
+         + userId, eventId, tickets, totalPrice });                      
+      56 +    if (!booking) {                                            
+      57 +      throw new NotEnoughSeatsError();                         
+      58 +    }                                                          
+      59      return toPublicBooking(booking);
+      60    },
+      61  };
+
+  Read 1 file (ctrl+o to expand)
+
+● Update(backend\src\repositories\eventRepository.ts)
+  ⎿  Added 5 lines
+      38 
+      39  /** Persistence access for events. The only event module that t
+          alks to Prisma. */
+      40  export const eventRepository = {
+      41 +  /** The event with that id, or null when there is none. */   
+      42 +  findById(id: string): Promise<Event | null> {                
+      43 +    return prisma.event.findUnique({ where: { id } });         
+      44 +  },                                                           
+      45 +                                                               
+      46    /** Events starting strictly after the given moment, earliest
+           first. */
+      47    findUpcoming(after: Date): Promise<Event[]> {
+      48      return prisma.event.findMany({
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All 170 tests pass and the booking suite held across five runs. Next I'm
+  temporarily removing the database's seat check to confirm the race test still
+  depends on it, then restoring the file. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The race test still catches the bug, failing with 201, 201 without the seat
+  check and passing once the file is restored. Next I'm moving the test helpers
+  into fixtures.ts. · summary
+
+  Read 2 files (ctrl+o to expand)
+
+● Update(backend\src\__tests__\support\fixtures.ts)
+  ⎿  Added 21 lines, removed 1 line
+      10  /** ISO 8601 date-time the given number of days from now (negat
+          ive for the past). */
+      11  export const daysFromNow = (days: number) => new Date(Date.now(
+          ) + days * DAY_MS).toISOString();
+      12 
+      13 -/** Signs a token the way the auth service does, for a user wit
+         -h the given role. */                                           
+      13 +/**                                                            
+      14 + * Signs a token the way the auth service does, for a user with
+         + the given role.                                               
+      15 + * The user id is made up, so use tokenOf for routes that need 
+         +a stored user.                                                 
+      16 + */                                                            
+      17  export const tokenFor = (role: Role) =>
+      18    jwt.sign({ sub: `${role.toLowerCase()}-id`, role }, process.e
+          nv.JWT_SECRET!, { expiresIn: "1h" });
+      19 
+      20 +/** A user as far as a token is concerned. */                  
+      21 +export interface TokenUser {                                   
+      22 +  id: string;                                                  
+      23 +  role: Role;                                                  
+      24 +}                                                              
+      25 +                                                               
+      26 +/** Signs a token for a stored user, the way the auth service d
+         +oes. */                                                        
+      27 +export const tokenOf = (user: TokenUser) =>                    
+      28 +  jwt.sign({ sub: user.id, role: user.role }, process.env.JWT_S
+         +ECRET!, { expiresIn: "1h" });                                  
+      29 +                                                               
+      30 +/**                                                            
+      31 + * Inserts a real USER account straight into the database, for 
+         +routes that                                                    
+      32 + * store a reference to the signed-in user (such as bookings). 
+      33 + */                                                            
+      34 +export const insertUser = (email = "alice@example.com") =>     
+      35 +  prisma.user.create({ data: { name: "Alice", email, passwordHa
+         +sh: "not-a-real-hash" } });                                    
+      36 +                                                               
+      37  export interface EventFixture {
+      38    code: string;
+      39    name?: string;
+
+● Update(backend\src\__tests__\booking.test.ts)
+  ⎿  Added 2 lines, removed 11 lines
+       1 -import jwt from "jsonwebtoken";                                
+       1  import request from "supertest";
+       2  import app from "../app";
+       3  import { prisma } from "../lib/prisma";
+       5 -import { clearEvents, insertEvent, tokenFor } from "./support/f
+         -ixtures";                                                      
+       4 +import { clearEvents, insertEvent, insertUser, tokenFor, tokenO
+         +f, type TokenUser } from "./support/fixtures";                 
+       5 
+       7 -/** Inserts a real USER account, since every booking must point
+         - at an existing user. */                                       
+       8 -const insertUser = (email = "alice@example.com") =>            
+       9 -  prisma.user.create({ data: { name: "Alice", email, passwordHa
+         -sh: "not-a-real-hash" } });                                    
+      10 -                                                               
+      11 -/** Signs a token for a stored user, the way the auth service d
+         -oes. */                                                        
+      12 -const tokenOf = (user: { id: string; role: string }) =>        
+      13 -  jwt.sign({ sub: user.id, role: user.role }, process.env.JWT_S
+         -ECRET!, { expiresIn: "1h" });                                  
+      14 -                                                               
+       6  /** Sends POST /api/events/:id/book as the given user. */
+      16 -const bookAs = (user: { id: string; role: string }, eventId: st
+         -ring, body: object) =>                                         
+       7 +const bookAs = (user: TokenUser, eventId: string, body: object)
+         + =>                                                            
+       8    request(app).post(`/api/events/${eventId}/book`).set("Authori
+          zation", `Bearer ${tokenOf(user)}`).send(body);
+       9 
+      10  beforeEach(async () => {
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I committed green step 6 as 6aefddc. Both refactors are done but not
+  committed, and all 170 tests pass with a clean type check. They touch
+  different files, so they can go in as two separate commits.
+
+  Refactor 1: business rules moved into the booking service
+
+  I moved all the rules, and it doesn't make the code worse. Your concern was
+  the transaction. It turns out the event lookup never benefited from it: the
+  transaction runs at Postgres's default isolation level and the lookup takes no
+  lock. A read inside the transaction was just as stale as one outside it, so
+  moving the lookup to the service loses nothing. The one thing that has to stay
+  together is taking the seats and saving the booking. That stays in the
+  repository.
+
+  bookingService.book now owns every rule:
+  - It looks up the event with the new eventRepository.findById. If there's
+    none, it throws EventNotFoundError.
+  - It throws EventAlreadyStartedError if startsAt <= now.
+  - It throws NotEnoughSeatsError if tickets > seatsAvailable. This early check
+    is still what keeps 3,000,000,000 away from the database; the comment says
+    so.
+  - It computes the total as price × tickets.
+  - It throws NotEnoughSeatsError if the repository returns null, which means
+    another booking took the seats in the meantime.
+
+  bookingRepository.createIfSeatsLeft({ userId, eventId, tickets, totalPrice }) 
+  now does only database work. In one transaction it runs the conditional
+  update, then the insert. It returns null without writing anything when too few
+  seats were left, and it no longer throws any business errors.
+
+  eventRepository.findById is a new plain lookup that returns the event or null.
+
+  How I checked the race protection still works:
+  - The booking suite passed 5 runs out of 5.
+  - I removed the database's seat check temporarily. The race test failed (201, 
+    201), then passed again once I restored the file.
+  - I removed the early check the same way when I did green step 6. The
+    3,000,000,000 test failed with a 500. That check is now in the service, but
+    it works the same way.
+
+  refactor: move booking rules into the booking service
+
+  The service now looks up the event and decides not found, already
+  started, not enough seats and the total price; the repository only
+  takes the seats and stores the booking in one transaction, returning
+  null when the seats were gone. The event lookup gained nothing from
+  the transaction (it took no lock), so moving it out changes nothing.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Refactor 2: test helpers moved to fixtures.ts
+
+  - fixtures.ts: insertUser, tokenOf and a small TokenUser type ({ id, role: 
+    Role }) moved here. The note on tokenFor now says its user id is made up and
+    points to tokenOf for routes that need a real user.
+  - booking.test.ts: imports the helpers instead of defining them. It no longer
+    imports jwt, and bookAs takes a TokenUser.
+
+  refactor: share insertUser and tokenOf in __tests__/support/fixtures
+
+  Booking tests need a stored user and a token carrying its real id;
+  the helpers now live with the other shared fixtures so later suites
+  (such as listing a user's bookings) can reuse them.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Shall I commit these two refactors as separate commits?
+
+✻ Baked for 2m 54s · done 3:45 PM
+
+❯ sure commit sepeartely and push it                                            
+
+  Pushed to master, ran 1 shell command (ctrl+o to expand)
+
+● I committed both refactors separately and pushed master to origin. The local
+  branch is now in sync with GitHub, and all 170 tests passed before these last
+  commits.
+
+  This push sent 14 commits:
+
+  ┌──────────┬───────────────────────────────────────────────────────────────┐
+  │   Step   │                            Commit                             │
+  ├──────────┼───────────────────────────────────────────────────────────────┤
+  │ Red 1    │ 3b40599 test: booking tickets on POST /api/events/:id/book    │
+  ├──────────┼───────────────────────────────────────────────────────────────┤
+  │ Green 1  │ 627a7f7 feat: add POST /api/events/:id/book to book tickets   │
+  ├──────────┼───────────────────────────────────────────────────────────────┤
+  │ Red 2    │ 7d08993 test: validating tickets                              │
+  ├──────────┼───────────────────────────────────────────────────────────────┤
+  │ Green 2  │ 99e6958 feat: validate tickets                                │
+  ├──────────┼───────────────────────────────────────────────────────────────┤
+  │ Red 3    │ d33f894 test: seat availability (including 3,000,000,000      │
+  │          │ tickets)                                                      │
+  ├──────────┼───────────────────────────────────────────────────────────────┤
+  │ Green 3  │ 5891063 feat: refuse bookings with more tickets than seats    │
+  │          │ left                                                          │
+  ├──────────┼───────────────────────────────────────────────────────────────┤
+  │ Red 4    │ 8ad4214 test: booking an event that has already started       │
+  ├──────────┼───────────────────────────────────────────────────────────────┤
+  │ Green 4  │ 77fc094 feat: refuse bookings for events that have already    │
+  │          │ started                                                       │
+  ├──────────┼───────────────────────────────────────────────────────────────┤
+  │ Red 5    │ 03a4294 test: booking a missing event and booking signed out  │
+  ├──────────┼───────────────────────────────────────────────────────────────┤
+  │ Green 5  │ 03a5dfc feat: answer 404 when booking a missing event         │
+  ├──────────┼───────────────────────────────────────────────────────────────┤
+  │ Red 6    │ a08bb88 test: two people booking the last seat at once        │
+  ├──────────┼───────────────────────────────────────────────────────────────┤
+  │ Green 6  │ 6aefddc fix: stop simultaneous bookings from overselling the  │
+  │          │ last seats                                                    │
+  ├──────────┼───────────────────────────────────────────────────────────────┤
+  │ Refactor │ 68de1c1 refactor: move booking rules into the booking service │
+  ├──────────┼───────────────────────────────────────────────────────────────┤
+  │ Refactor │ 7d3ce2e refactor: share insertUser and tokenOf in fixtures    │
+  └──────────┴───────────────────────────────────────────────────────────────┘
+
+  Two gaps are still open, both mentioned earlier:
+  - Booking with a token for a deleted user still comes back as 500. Saving the
+    booking breaks the user foreign key, and nothing turns that into an
+    AppError.
+  - An event that has started and also lacks seats gets EVENT_ALREADY_STARTED,
+    because the start check runs first. No test pins down that order.
+
+✻ Cogitated for 15s · done 3:46 PM
+
+※ recap: You're building POST /api/events/:id/book with test-driven development, and all six red/green steps plus both refactors are committed and pushed. Next, decide whether to add a test for booking with a deleted user's token, which currently returns 500. (turn off recaps in /config)
+
+❯ GET /api/bookings/me                                                          
+  return only the one i booked with                                             
+  all the reliable info price ... should give 401 when signed out               
+
+● New endpoint, so a new red step first. Let me check the containers are still
+  up and look at how routers are mounted.
+
+  Ran 1 shell command (ctrl+o to expand)
+● Containers are up. Here's red step 1 for GET /api/bookings/me, in a new file
+  src/__tests__/myBookings.test.ts:
+
+● Write(backend\src\__tests__\myBookings.test.ts)
+  ⎿  Wrote 119 lines to backend\src\__tests__\myBookings.test.ts
+      1 import request from "supertest";
+      2 import app from "../app";
+      3 import { prisma } from "../lib/prisma";
+      4 import type { Event } from "../generated/prisma/client";
+      5 import { clearEvents, DAY_MS, insertEvent, insertUser, tokenFor,
+        tokenOf, type TokenUser } from "./support/fixtures";
+      6 
+      7 /** Sends GET /api/bookings/me as the given user. */
+      8 const myBookingsAs = (user: TokenUser) =>
+      9   request(app).get("/api/bookings/me").set("Authorization", `Bear
+     … +111 lines (~4 KB) (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Red step 1 for GET /api/bookings/me is ready but not committed. All 5 tests
+  fail for the expected reason: the route doesn't exist yet, so every request
+  gets 404.
+
+  What the tests expect (in src/__tests__/myBookings.test.ts):
+  1. Only my bookings, newest first. Alice has 2 bookings and Bob has 1. Alice
+     gets back exactly her 2, newest first, each in this shape:
+  {
+    "id": "…", "tickets": 3, "totalPrice": 298.5, "status": "CONFIRMED",
+  "bookedAt": "…",
+    "event": { "id": "…", "code": "JAZZ-2027", "name": "…", "venue": "…",
+  "category": "CONCERT", "startsAt": "…" }
+  }
+  2. The total paid doesn't change. After an admin changes the event's price
+     from 250 to 999 with PUT, the list still shows totalPrice: 500.
+  3. No bookings gives an empty list. Alice has none (Bob has one), so she gets
+     200 with [].
+  4. Signed out gives 401. No token gets 401 AUTH_REQUIRED, and an invalid token
+     gets 401 INVALID_TOKEN, each with the full error body.
+
+  What "reliable info" means here:
+  - The price shown is the stored totalPrice, the amount paid at booking time.
+    The list deliberately leaves out the event's current price, which can change
+    after the booking. Showing it next to the total could suggest the booking
+    cost something it didn't.
+  - event holds what you need to recognise the booking: code, name, venue,
+    category and start time. Without it, an eventId on its own would mean
+    another API call per booking.
+  - There's no userId, since every item is yours.
+
+  Notes on the test design:
+  - The tests save bookings directly in the database with chosen booking times,
+    so the newest-first order can't come out wrong when two bookings land in the
+    same millisecond.
+  - The 401 tests go in this same red step. While the route doesn't exist they
+    fail for a real reason. If I added them after the green step, they would
+    pass immediately, because the route will use requireAuth from the start.
+
+  Proposed commit:
+  test: add failing tests for listing my bookings on GET /api/bookings/me
+
+  A signed-in user sees only their own bookings, newest first, each with
+  the total actually paid and the event it is for; no bookings is an
+  empty list, and signed out is a 401.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Shall I commit this red step and go on to the green step?
+
+✻ Cogitated for 55s · done 4:55 PM
+
+❯ yes                                                                           
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Committed as 1c36010. Now the green step:
+
+  Read 3 files (ctrl+o to expand)
+
+● Update(backend\src\repositories\bookingRepository.ts)
+  ⎿  Added 13 lines, removed 1 line
+      1  import { prisma } from "../lib/prisma";
+      2 -import type { Booking, Prisma } from "../generated/prisma/client
+        -";                                                              
+      2 +import type { Booking, Event, Prisma } from "../generated/prisma
+        +/client";                                                       
+      3 
+      4  /** Data needed to persist a new booking. */
+      5  export interface NewBooking {
+     ...
+       9    totalPrice: Prisma.Decimal;
+      10  }
+      11 
+      12 +/** A stored booking together with the event it is for. */     
+      13 +export type BookingWithEvent = Booking & { event: Event };     
+      14 +                                                               
+      15  /** Persistence access for bookings. The only booking module th
+          at talks to Prisma. */
+      16  export const bookingRepository = {
+      17 +  /** Every booking the user has made, with its event, most rec
+         +ently booked first. */                                         
+      18 +  findByUser(userId: string): Promise<BookingWithEvent[]> {    
+      19 +    return prisma.booking.findMany({                           
+      20 +      where: { userId },                                       
+      21 +      include: { event: true },                                
+      22 +      orderBy: { bookedAt: "desc" },                           
+      23 +    });                                                        
+      24 +  },                                                           
+      25 +                                                               
+      26    /**
+      27     * Takes the tickets from the event's seats and stores the bo
+          oking, in one
+      28     * transaction, but only while the event still has that many
+          seats left.
+
+● Update(backend\src\services\bookingService.ts)
+  ⎿  Added 1 line, removed 1 line
+      1  import type { Booking } from "../generated/prisma/client";
+      2  import { EventAlreadyStartedError, NotEnoughSeatsError } from ".
+         ./errors/bookingErrors";
+      3  import { EventNotFoundError } from "../errors/eventErrors";
+      4 -import { bookingRepository } from "../repositories/bookingReposi
+        -tory";                                                          
+      4 +import { bookingRepository, type BookingWithEvent } from "../rep
+        +ositories/bookingRepository";                                   
+      5  import { eventRepository } from "../repositories/eventRepository
+         ";
+      6 
+      7  /** The booking as the API exposes it: total price as a plain nu
+         mber. */
+
+● Update(backend\src\services\bookingService.ts)
+  ⎿  Added 44 lines
+      27    };
+      28  }
+      29 
+      30 +/**                                                            
+      31 + * One entry of a user's own booking list. The price shown is t
+         +he total paid                                                  
+      32 + * when booking; the event's current price is left out, as it m
+         +ay have changed since.                                         
+      33 + */                                                            
+      34 +export interface MyBooking {                                   
+      35 +  id: string;                                                  
+      36 +  tickets: number;                                             
+      37 +  totalPrice: number;                                          
+      38 +  status: Booking["status"];                                   
+      39 +  bookedAt: Date;                                              
+      40 +  event: {                                                     
+      41 +    id: string;                                                
+      42 +    code: string;                                              
+      43 +    name: string;                                              
+      44 +    venue: string;                                             
+      45 +    category: Event["category"];                               
+      46 +    startsAt: Date;                                            
+      47 +  };                                                           
+      48 +}                                                              
+      49 +                                                               
+      50 +function toMyBooking({ event, ...booking }: BookingWithEvent): 
+         +MyBooking {                                                    
+      51 +  return {                                                     
+      52 +    id: booking.id,                                            
+      53 +    tickets: booking.tickets,                                  
+      54 +    totalPrice: booking.totalPrice.toNumber(),                 
+      55 +    status: booking.status,                                    
+      56 +    bookedAt: booking.bookedAt,                                
+      57 +    event: {                                                   
+      58 +      id: event.id,                                            
+      59 +      code: event.code,                                        
+      60 +      name: event.name,                                        
+      61 +      venue: event.venue,                                      
+      62 +      category: event.category,                                
+      63 +      startsAt: event.startsAt,                                
+      64 +    },                                                         
+      65 +  };                                                           
+      66 +}                                                              
+      67 +                                                               
+      68  /** Business rules for booking tickets. */
+      69  export const bookingService = {
+      70 +  /** The user's own bookings, most recently booked first. */  
+      71 +  async listMine(userId: string): Promise<MyBooking[]> {       
+      72 +    const bookings = await bookingRepository.findByUser(userId)
+         +;                                                              
+      73 +    return bookings.map(toMyBooking);                          
+      74 +  },                                                           
+      75 +                                                               
+      76    /**
+      77     * Books tickets on an event that has not started yet, with t
+          he total fixed
+      78     * at the event's current price times the tickets; later pric
+          e changes leave it as is.
+
+● Update(backend\src\services\bookingService.ts)
+  ⎿  Added 1 line, removed 1 line
+      1 -import type { Booking } from "../generated/prisma/client";      
+      1 +import type { Booking, Event } from "../generated/prisma/client"
+        +;                                                               
+      2  import { EventAlreadyStartedError, NotEnoughSeatsError } from ".
+         ./errors/bookingErrors";
+      3  import { EventNotFoundError } from "../errors/eventErrors";
+      4  import { bookingRepository, type BookingWithEvent } from "../rep
+         ositories/bookingRepository";
+
+● Update(backend\src\controllers\bookingController.ts)
+  ⎿  Added 6 lines
+      13      const booking = await bookingService.book(req.user!.id, req
+          .params.id as string, tickets);
+      14      res.status(201).json(booking);
+      15    },
+      16 +                                                               
+      17 +  async listMine(req: Request, res: Response): Promise<void> { 
+      18 +    // requireAuth in the route guarantees req.user.           
+      19 +    const bookings = await bookingService.listMine(req.user!.id
+         +);                                                             
+      20 +    res.status(200).json(bookings);                            
+      21 +  },                                                           
+      22  };
+
+● Write(backend\src\routes\bookings.ts)
+  ⎿  Wrote 10 lines to backend\src\routes\bookings.ts
+       1 import { Router } from "express";
+       2 import { bookingController } from "../controllers/bookingControl
+         ler";
+       3 import { requireAuth } from "../middleware/requireAuth";
+       4 
+       5 /** Booking endpoints, mounted at /api/bookings. Booking itself 
+         is POST /api/events/:id/book. */
+       6 const router = Router();
+       7 
+       8 router.get("/me", requireAuth, bookingController.listMine);
+     … +2 lines (ctrl+o to expand)
+
+  Read 1 file (ctrl+o to expand)
+
+● Update(backend\src\app.ts)
+  ⎿  Added 1 line
+      1  import express from "express";
+      2  import cors from "cors";
+      3  import authRouter from "./routes/auth";
+      4 +import bookingsRouter from "./routes/bookings";                 
+      5  import eventsRouter from "./routes/events";
+      6  import { errorHandler } from "./middleware/errorHandler";
+      7 
+
+● Update(backend\src\app.ts)
+  ⎿  Added 1 line
+      16 
+      17  app.use("/api/auth", authRouter);
+      18  app.use("/api/events", eventsRouter);
+      19 +app.use("/api/bookings", bookingsRouter);                      
+      20 
+      21  // Must stay last so it catches errors from every route above.
+      22  app.use(errorHandler);
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The green step for GET /api/bookings/me is ready but not committed. All 175
+  tests pass across the 11 suites, including the 5 new ones, and the type check
+  is clean.
+
+  What changed:
+  - src/routes/bookings.ts (new file): router.get("/me", requireAuth, 
+    bookingController.listMine). It's mounted at /api/bookings in src/app.ts.
+    Every request is signed-in only, so signed-out requests get the 401s.
+  - src/controllers/bookingController.ts: listMine passes the signed-in user's
+    id to the service and answers 200 with the list.
+  - src/services/bookingService.ts: listMine(userId) returns each booking as a
+    MyBooking. That's { id, tickets, totalPrice, status, bookedAt, event: { id, 
+    code, name, venue, category, startsAt } }, with totalPrice as a plain
+    number. The service decides which event fields to show; the event's current
+    price is deliberately left out, as the code comment explains.
+  - src/repositories/bookingRepository.ts: findByUser(userId) is a single query.
+    It selects bookings where: { userId }, includes the event, and orders by
+    bookedAt newest first.
+
+  Two things to consider for a later step (not needed for these tests):
+  - Same-instant bookings: if two of a user's bookings have exactly the same
+    bookedAt, their order isn't fixed. A refactor could add id as a tie-breaker.
+  - No paging: the whole list comes back at once. That's fine for a kata, but it
+    would need limits for a user with many bookings.
+
+  Proposed commit:
+  feat: add GET /api/bookings/me to list my bookings
+
+  Returns only the signed-in user's bookings, newest first, each with the
+  total paid at booking time and a summary of its event, in one query.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Shall I commit this green step?
+
+✻ Churned for 59s · done 5:01 PM
+
+❯ sure                                                                          
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I committed the green step as 0014926, so GET /api/bookings/me is complete: a
+  signed-in user sees only their own bookings, and signed-out requests get 401.
+
+  master is now 2 commits ahead of GitHub: the red step 1c36010 and this green
+  step. Last time you asked me to push, but this time you didn't, so I haven't.
+
+  The two follow-ups from the green step are still open: a tie-breaker for
+  bookings made at exactly the same moment, and paging.
+
+  Want me to push these two commits to GitHub?
+
+✻ Crunched for 5s · done 5:03 PM
+
+❯ POST /api/bookings/:id/cancel                                                 
+                                                                                
+  one the user who booked can cancel                                            
+  another user get error  and error for missing booking cancel                  
+                                                                                
+  not after the event staets                                                    
+  not twice                                                                     
+  seats come back in event                                                      
+  two cancel at same time should not return double the seat use locking used in 
+  overselling                                                                   
+  one by one tell red and green ok                                              
+
+● Before writing tests, here's how I'll split this into one red/green pair at a
+  time:
+
+  1. The owner cancels: 200, the booking becomes CANCELLED, and the seats go
+     back to the event. Signed-out requests get 401.
+  2. Another user's booking or a missing booking: 404 BOOKING_NOT_FOUND, and
+     nothing changes.
+  3. The event has already started: 409 EVENT_ALREADY_STARTED.
+  4. Already cancelled: 409 BOOKING_ALREADY_CANCELLED, and the seats aren't
+     returned a second time.
+  5. Two cancels at the same moment: only one succeeds and the seats come back
+     once. This uses the same conditional-update technique as the overselling
+     fix.
+
+  Red step 1:
+
+● Write(backend\src\__tests__\bookingCancel.test.ts)
+  ⎿  Wrote 77 lines to backend\src\__tests__\bookingCancel.test.ts
+       1 import request from "supertest";
+       2 import app from "../app";
+       3 import { prisma } from "../lib/prisma";
+       4 import { clearEvents, insertEvent, insertUser, tokenOf, type Tok
+         enUser } from "./support/fixtures";
+       5 
+       6 /** Books tickets through the API, so the seats are really taken
+         , and returns the booking. */
+       7 const book = async (user: TokenUser, eventId: string, tickets: n
+         umber) => {
+     … +70 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Red step 1 for cancelling is ready but not committed. All 3 tests fail for the
+  expected reason: the route doesn't exist yet, so every request gets 404.
+
+  What the tests expect (in the new file src/__tests__/bookingCancel.test.ts):
+  1. The owner cancels. Alice books 2 tickets through the real booking API,
+     which takes the event from 50 seats to 48. She then cancels, and the
+     expected answer is 200 with the booking in the same shape the booking
+     endpoint returns, now with status: "CANCELLED":
+     { id, eventId, userId, tickets: 2, totalPrice: 500, status: "CANCELLED", 
+     bookedAt }.
+     The saved booking must be CANCELLED, and the event must be back to 50
+     seats.
+  2. Signed out. No token must answer 401 AUTH_REQUIRED, and an invalid token
+     must answer 401 INVALID_TOKEN. Either way the booking must stay CONFIRMED
+     and the event must keep 48 seats.
+
+  ● lets the user who booked cancel, answers 200 and gives the seats back   
+  Expected: 200  Received: 404
+  ● answers 401 when no token is sent and cancels nothing                   
+  Expected: 401  Received: 404
+  ● answers 401 when the token is invalid and cancels nothing               
+  Expected: 401  Received: 404
+  Tests: 3 failed, 3 total
+
+  Design choices:
+  - The booking is cancelled, not deleted. It stays in GET /api/bookings/me with
+    status CANCELLED. The schema already has that status.
+  - For step 2, I plan to answer another user's booking with 404 
+    BOOKING_NOT_FOUND, the same as a missing booking. A 403 would confirm the
+    booking id exists, which tells other users something they shouldn't know.
+    Tell me if you'd rather have 403 FORBIDDEN.
+
+  Proposed commit:
+  test: add failing tests for cancelling a booking on POST 
+  /api/bookings/:id/cancel
+
+  The user who booked can cancel: the booking becomes CANCELLED and its
+  seats go back to the event. Signed out is a 401 that changes nothing.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Shall I commit this red step and go on to green step 1?
+✻ Worked for 42s · done 5:07 PM
+
+❯ before comitting add one more check for first test                            
+  if cancelled booking then status should be marked as cancelled                
+  commit and then move to green                                                 
+
+● The first test already checks for CANCELLED in two places: the response body
+  and the saved booking. The one place it doesn't check is what the user sees
+  afterwards. So I'll add a check that GET /api/bookings/me still lists the
+  booking, now marked CANCELLED:
+
+● Update(backend\src\__tests__\bookingCancel.test.ts)
+  ⎿  Added 4 lines
+      53      });
+      54      expect(await statusOf(booking.id)).toBe("CANCELLED");
+      55      expect(await seatsOf(event.id)).toBe(50);
+      56 +                                                               
+      57 +    // Still in the user's own list, now marked as cancelled ra
+         +ther than removed.                                             
+      58 +    const mine = await request(app).get("/api/bookings/me").set
+         +("Authorization", `Bearer ${tokenOf(alice)}`);                 
+      59 +    expect(mine.body).toEqual([expect.objectContaining({ id: bo
+         +oking.id, status: "CANCELLED" })]);                            
+      60    });
+      61 
+      62    describe("access control", () => {
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I committed the red step 1 test as 061edf0, including the extra GET /me check.
+  Next I'm making step 1 green with just the cancel and seat-release logic. 
+  · summary
+
+  Read 2 files (ctrl+o to expand)
+
+● Update(backend\src\repositories\bookingRepository.ts)
+  ⎿  Added 15 lines
+      45        return tx.booking.create({ data });
+      46      });
+      47    },
+      48 +                                                               
+      49 +  /**                                                          
+      50 +   * Marks the booking as cancelled and gives its tickets back 
+         +to the event's                                                 
+      51 +   * seats, in one transaction.                                
+      52 +   */                                                          
+      53 +  cancel(id: string): Promise<Booking> {                       
+      54 +    return prisma.$transaction(async (tx) => {                 
+      55 +      const booking = await tx.booking.update({ where: { id }, 
+         +data: { status: "CANCELLED" } });                              
+      56 +      await tx.event.update({                                  
+      57 +        where: { id: booking.eventId },                        
+      58 +        data: { seatsAvailable: { increment: booking.tickets } 
+         +},                                                             
+      59 +      });                                                      
+      60 +      return booking;                                          
+      61 +    });                                                        
+      62 +  },                                                           
+      63  };
+
+● Update(backend\src\services\bookingService.ts)
+  ⎿  Added 6 lines
+      102      }
+      103      return toPublicBooking(booking);
+      104    },
+      105 +                                                              
+      106 +  /** Cancels the booking; its seats go back to the event. */ 
+      107 +  async cancel(bookingId: string): Promise<PublicBooking> {   
+      108 +    const booking = await bookingRepository.cancel(bookingId);
+      109 +    return toPublicBooking(booking);                          
+      110 +  },                                                          
+      111  };
+
+● Update(backend\src\controllers\bookingController.ts)
+  ⎿  Added 5 lines
+      19      const bookings = await bookingService.listMine(req.user!.id
+          );
+      20      res.status(200).json(bookings);
+      21    },
+      22 +                                                               
+      23 +  async cancel(req: Request, res: Response): Promise<void> {   
+      24 +    const booking = await bookingService.cancel(req.params.id a
+         +s string);                                                     
+      25 +    res.status(200).json(booking);                             
+      26 +  },                                                           
+      27  };
+
+● Update(backend\src\routes\bookings.ts)
+  ⎿  Added 1 line
+       6  const router = Router();
+       7 
+       8  router.get("/me", requireAuth, bookingController.listMine);
+       9 +router.post("/:id/cancel", requireAuth, bookingController.cance
+         +l);                                                            
+      10 
+      11  export default router;
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Green step 1 for cancelling is ready but not committed. All 178 tests pass
+  across the 12 suites, and the type check is clean.
+
+  What changed:
+  - src/routes/bookings.ts: added router.post("/:id/cancel", requireAuth, 
+    bookingController.cancel).
+  - src/controllers/bookingController.ts: cancel passes the booking id to the
+    service and answers 200 with the booking.
+  - src/services/bookingService.ts: cancel(bookingId) calls the repository and
+    returns the booking in the same shape the booking endpoint uses.
+  - src/repositories/bookingRepository.ts: cancel(id) runs one transaction. It
+    sets the booking's status to CANCELLED, then adds its tickets back to the
+    event's seatsAvailable.
+
+  What's deliberately still missing (the next red steps will drive these):
+  - Anyone signed in can cancel anyone's booking. The service doesn't even
+    receive the user's id yet.
+  - A missing booking gives 500, from Prisma's not-found error.
+  - Cancelling after the event has started works.
+  - Cancelling twice gives the seats back twice.
+
+  Proposed commit:
+  feat: add POST /api/bookings/:id/cancel to cancel a booking
+
+  The booking is marked CANCELLED and its tickets go back to the event's
+  seats, both in one transaction.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Shall I commit this green step and write red step 2 (another user's booking or
+  a missing booking gives 404 BOOKING_NOT_FOUND)?
+
+✻ Baked for 1m 3s · done 5:11 PM
+
+❯ yes                                                                           
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Committed as d139831. Red step 2: another user's booking, or a missing 
+  booking.
+
+● Update(backend\src\__tests__\bookingCancel.test.ts)
+  ⎿  Added 29 lines
+      59      expect(mine.body).toEqual([expect.objectContaining({ id: bo
+          oking.id, status: "CANCELLED" })]);
+      60    });
+      61 
+      62 +  describe("when the booking is not the user's to cancel", () =
+         +> {                                                            
+      63 +    const NOT_FOUND = { error: { code: "BOOKING_NOT_FOUND", mes
+         +sage: "Booking not found" } };                                 
+      64 +                                                               
+      65 +    it("answers 404 for another user's booking, as if it did no
+         +t exist, and changes nothing", async () => {                   
+      66 +      const [alice, bob] = await Promise.all([insertUser("alice
+         +@example.com"), insertUser("bob@example.com")]);               
+      67 +      const event = await insertEvent({ code: "ROCK-2027", seat
+         +sAvailable: 50 });                                             
+      68 +      const alicesBooking = await book(alice, event.id, 2);    
+      69 +                                                               
+      70 +      const res = await cancelAs(bob, alicesBooking.id);       
+      71 +                                                               
+      72 +      expect(res.status).toBe(404);                            
+      73 +      expect(res.body).toEqual(NOT_FOUND);                     
+      74 +      expect(await statusOf(alicesBooking.id)).toBe("CONFIRMED"
+         +);                                                             
+      75 +      expect(await seatsOf(event.id)).toBe(48);                
+      76 +    });                                                        
+      77 +                                                               
+      78 +    it.each([                                                  
+      79 +      ["no booking has that id", "6f1c2d3e-4b5a-4c7d-8e9f-0a1b2
+         +c3d4e5f"],                                                     
+      80 +      ["the id is not a valid UUID", "not-a-uuid"],            
+      81 +    ])("answers 404 when %s", async (_case, id) => {           
+      82 +      const alice = await insertUser();                        
+      83 +                                                               
+      84 +      const res = await cancelAs(alice, id);                   
+      85 +                                                               
+      86 +      expect(res.status).toBe(404);                            
+      87 +      expect(res.body).toEqual(NOT_FOUND);                     
+      88 +    });                                                        
+      89 +  });                                                          
+      90 +                                                               
+      91    describe("access control", () => {
+      92      it.each([
+      93        ["no token is sent", undefined, { code: "AUTH_REQUIRED",
+          message: "Authentication required" }],
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Red step 2 is ready but not committed. All 3 new tests fail for the expected
+  reason, and the 3 tests from step 1 still pass.
+
+  What the tests expect (each wants 404 with { error: { code: 
+  "BOOKING_NOT_FOUND", message: "Booking not found" } }):
+
+  ┌──────────────────────────────────────────┬───────────────────────────────┐
+  │                   Case                   │          Now answers          │
+  ├──────────────────────────────────────────┼───────────────────────────────┤
+  │ Bob cancels Alice's booking              │ 200: Bob actually cancels it  │
+  ├──────────────────────────────────────────┼───────────────────────────────┤
+  │ A well-formed id that matches no booking │ 500: Prisma's not-found error │
+  ├──────────────────────────────────────────┼───────────────────────────────┤
+  │ "not-a-uuid"                             │ 500                           │
+  └──────────────────────────────────────────┴───────────────────────────────┘
+
+  For Bob's attempt, the test also checks that Alice's booking stays CONFIRMED
+  and the event keeps its 48 seats.
+
+  Another user's booking gets 404, as planned in step 1. Bob gets exactly the
+  same answer as for a booking that doesn't exist, so he can't tell whether
+  Alice's booking id is real. If you'd rather Bob get 403 FORBIDDEN, that
+  changes only this one test's expected body; say so before I commit.
+
+  Proposed commit:
+  test: add failing tests for cancelling another user's or a missing booking
+
+  Cancelling a booking that does not exist, or that belongs to another
+  user, is a 404 BOOKING_NOT_FOUND that changes nothing; answering the
+  same for both keeps other users' booking ids from being confirmed.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Shall I commit this red step and go on to green step 2?
+
+✻ Baked for 26s · done 5:13 PM
+
+❯ sure                                                                          
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Committed as b0dabe4. Now green step 2. Following the earlier refactor, the
+  rule goes in the service, and the repository only gets a plain lookup.
+
+● Update(backend\src\errors\bookingErrors.ts)
+  ⎿  Added 7 lines
+       7    }
+       8  }
+       9 
+      10 +/** No booking has the requested id, or it belongs to another u
+         +ser (reported alike on purpose). */                            
+      11 +export class BookingNotFoundError extends AppError {           
+      12 +  constructor() {                                              
+      13 +    super(404, "BOOKING_NOT_FOUND", "Booking not found");      
+      14 +  }                                                            
+      15 +}                                                              
+      16 +                                                               
+      17  /** A booking was attempted for an event whose start time has p
+          assed. */
+      18  export class EventAlreadyStartedError extends AppError {
+      19    constructor() {
+
+● Update(backend\src\repositories\bookingRepository.ts)
+  ⎿  Added 5 lines
+      14 
+      15  /** Persistence access for bookings. The only booking module th
+          at talks to Prisma. */
+      16  export const bookingRepository = {
+      17 +  /** The booking with that id, or null when there is none. */ 
+      18 +  findById(id: string): Promise<Booking | null> {              
+      19 +    return prisma.booking.findUnique({ where: { id } });       
+      20 +  },                                                           
+      21 +                                                               
+      22    /** Every booking the user has made, with its event, most rec
+          ently booked first. */
+      23    findByUser(userId: string): Promise<BookingWithEvent[]> {
+      24      return prisma.booking.findMany({
+
+● Update(backend\src\services\bookingService.ts)
+  ⎿  Added 10 lines, removed 2 lines
+      103      return toPublicBooking(booking);
+      104    },
+      105 
+      106 -  /** Cancels the booking; its seats go back to the event. */ 
+      107 -  async cancel(bookingId: string): Promise<PublicBooking> {   
+      106 +  /**                                                         
+      107 +   * Cancels one of the user's own bookings; its seats go back
+          + to the event.                                                
+      108 +   * @throws BookingNotFoundError when no booking has that id,
+          + or it is another user's:                                     
+      109 +   *   both are reported alike so other users' booking ids are
+          + never confirmed.                                             
+      110 +   */                                                         
+      111 +  async cancel(userId: string, bookingId: string): Promise<Pub
+          +licBooking> {                                                 
+      112 +    const existing = await bookingRepository.findById(bookingI
+          +d);                                                           
+      113 +    if (!existing || existing.userId !== userId) {            
+      114 +      throw new BookingNotFoundError();                       
+      115 +    }                                                         
+      116      const booking = await bookingRepository.cancel(bookingId);
+      117      return toPublicBooking(booking);
+      118    },
+
+● Update(backend\src\services\bookingService.ts)
+  ⎿  Added 1 line, removed 1 line
+      1  import type { Booking, Event } from "../generated/prisma/client"
+         ;
+      2 -import { EventAlreadyStartedError, NotEnoughSeatsError } from ".
+        -./errors/bookingErrors";                                        
+      2 +import { BookingNotFoundError, EventAlreadyStartedError, NotEnou
+        +ghSeatsError } from "../errors/bookingErrors";                  
+      3  import { EventNotFoundError } from "../errors/eventErrors";
+      4  import { bookingRepository, type BookingWithEvent } from "../rep
+         ositories/bookingRepository";
+      5  import { eventRepository } from "../repositories/eventRepository
+         ";
+
+● Update(backend\src\controllers\bookingController.ts)
+  ⎿  Added 2 lines, removed 1 line
+      21    },
+      22 
+      23    async cancel(req: Request, res: Response): Promise<void> {
+      24 -    const booking = await bookingService.cancel(req.params.id a
+         -s string);                                                     
+      24 +    // requireAuth in the route guarantees req.user.           
+      25 +    const booking = await bookingService.cancel(req.user!.id, r
+         +eq.params.id as string);                                       
+      26      res.status(200).json(booking);
+      27    },
+      28  };
+  Ran 1 shell command (ctrl+o to expand)
+
+● Green step 2 is ready but not committed. All 181 tests pass across the 12
+  suites, and the type check is clean.
+
+  What changed:
+  - src/errors/bookingErrors.ts: added BookingNotFoundError, which answers 404
+    with code BOOKING_NOT_FOUND and message "Booking not found". Its comment
+    notes that "missing" and "another user's" are reported the same way on
+    purpose.
+  - src/repositories/bookingRepository.ts: added findById(id), a plain lookup
+    that returns the booking or null.
+  - src/services/bookingService.ts: cancel(userId, bookingId) now looks up the
+    booking first. If there's no booking, or it belongs to someone else, it
+    throws BookingNotFoundError before anything is written.
+  - src/controllers/bookingController.ts: passes the signed-in user's id
+    (req.user!.id) to the service.
+
+  Still not covered: cancelling after the event has started, cancelling twice,
+  and two simultaneous cancels. Those are red steps 3 to 5.
+
+  Proposed commit:
+  feat: let only the user who booked cancel a booking
+
+  The service looks the booking up first and throws BookingNotFoundError
+  (404 BOOKING_NOT_FOUND) when it does not exist or belongs to another
+  user, before anything is written.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Shall I commit this green step and write red step 3 (no cancelling after the
+  event has started)?
+
+✻ Sautéed for 41s · done 5:14 PM
+
+❯ sure                                                                          
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Committed as 3011c81. Red step 3 tests that a booking can't be cancelled once
+  its event has started, by saving a past-event booking directly to the database
+  since the API won't book one. · summary
+
+● Update(backend\src\__tests__\bookingCancel.test.ts)
+  ⎿  Added 23 lines
+       88      });
+       89    });
+       90 
+       91 +  describe("when the event has already started", () => {      
+       92 +    it.each([                                                 
+       93 +      ["an hour ago", -1 / 24],                               
+       94 +      ["yesterday", -1],                                      
+       95 +    ])("answers 409 when it started %s and changes nothing", a
+          +sync (_case, startsInDays) => {                               
+       96 +      const alice = await insertUser();                       
+       97 +      // 2 of its seats already taken by Alice's booking, made
+          + before the event started.                                    
+       98 +      const event = await insertEvent({ code: "ROCK-2027", pri
+          +ce: 250, seatsAvailable: 48, startsInDays });                 
+       99 +      const booking = await prisma.booking.create({           
+      100 +        data: { userId: alice.id, eventId: event.id, tickets: 
+          +2, totalPrice: 500 },                                         
+      101 +      });                                                     
+      102 +                                                              
+      103 +      const res = await cancelAs(alice, booking.id);          
+      104 +                                                              
+      105 +      expect(res.status).toBe(409);                           
+      106 +      expect(res.body).toEqual({                              
+      107 +        error: { code: "EVENT_ALREADY_STARTED", message: "Even
+          +t has already started" },                                     
+      108 +      });                                                     
+      109 +      expect(await statusOf(booking.id)).toBe("CONFIRMED");   
+      110 +      expect(await seatsOf(event.id)).toBe(48);               
+      111 +    });                                                       
+      112 +  });                                                         
+      113 +                                                              
+      114    describe("access control", () => {
+      115      it.each([
+      116        ["no token is sent", undefined, { code: "AUTH_REQUIRED",
+            message: "Authentication required" }],
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Red step 3 is ready but not committed. Both new tests fail for the expected
+  reason: the cancel currently goes through (200). The other 6 cancel tests
+  still pass.
+
+  What the tests expect: Alice has a 2-ticket booking for an event that started
+  an hour ago in one case and yesterday in the other. The event shows 48 seats,
+  since her booking took 2. Cancelling must answer 409 with:
+  { "error": { "code": "EVENT_ALREADY_STARTED", "message": "Event has already 
+  started" } }
+  The booking must stay CONFIRMED, and the event must keep 48 seats.
+
+  ● answers 409 when it started an hour ago and changes nothing   Expected: 409 
+  Received: 200
+  ● answers 409 when it started yesterday and changes nothing     Expected: 409 
+  Received: 200
+  Tests: 2 failed, 6 passed, 8 total
+
+  Design choices:
+  - This reuses the error from booking (EVENT_ALREADY_STARTED, 409), so the
+    frontend can handle both endpoints with one code. The rule is also the same:
+    an event whose start time is now or past counts as started.
+  - The "hour ago" case, as with booking, makes sure the rule compares exact
+    times, not just dates.
+
+  Proposed commit:
+  test: add failing tests for cancelling after the event has started
+
+  Cancelling a booking whose event has already started, even by an hour,
+  is a 409 EVENT_ALREADY_STARTED that leaves the booking and the seats
+  as they were.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Shall I commit this red step and go on to green step 3?
+
+✻ Cooked for 27s · done 5:15 PM
+
+❯ sure                                                                          
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● Committed as bb4fb0f. Now green step 3. The service needs the event's start
+  time, so the booking lookup will fetch the booking and its event in one query,
+  the same way findByUser does.
+
+● Update(backend\src\repositories\bookingRepository.ts)
+  ⎿  Added 3 lines, removed 3 lines
+      14 
+      15  /** Persistence access for bookings. The only booking module th
+          at talks to Prisma. */
+      16  export const bookingRepository = {
+      17 -  /** The booking with that id, or null when there is none. */ 
+      18 -  findById(id: string): Promise<Booking | null> {              
+      19 -    return prisma.booking.findUnique({ where: { id } });       
+      17 +  /** The booking with that id together with its event, or null
+         + when there is none. */                                        
+      18 +  findById(id: string): Promise<BookingWithEvent | null> {     
+      19 +    return prisma.booking.findUnique({ where: { id }, include: 
+         +{ event: true } });                                            
+      20    },
+      21 
+      22    /** Every booking the user has made, with its event, most rec
+          ently booked first. */
+
+● Update(backend\src\services\bookingService.ts)
+  ⎿  Added 6 lines, removed 1 line
+      104    },
+      105 
+      106    /**
+      107 -   * Cancels one of the user's own bookings; its seats go back
+          - to the event.                                                
+      107 +   * Cancels one of the user's own bookings while its event ha
+          +s not started;                                                
+      108 +   * its seats go back to the event.                          
+      109     * @throws BookingNotFoundError when no booking has that id,
+            or it is another user's:
+      110     *   both are reported alike so other users' booking ids are
+            never confirmed.
+      111 +   * @throws EventAlreadyStartedError when the event's start t
+          +ime is now or past.                                           
+      112     */
+      113    async cancel(userId: string, bookingId: string): Promise<Pub
+           licBooking> {
+      114      const existing = await bookingRepository.findById(bookingI
+           d);
+      115      if (!existing || existing.userId !== userId) {
+      116        throw new BookingNotFoundError();
+      117      }
+      118 +    if (existing.event.startsAt <= new Date()) {              
+      119 +      throw new EventAlreadyStartedError();                   
+      120 +    }                                                         
+      121      const booking = await bookingRepository.cancel(bookingId);
+      122      return toPublicBooking(booking);
+      123    },
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Green step 3 is ready but not committed. All 183 tests pass across the 12
+  suites, and the type check is clean.
+
+  What changed:
+  - src/repositories/bookingRepository.ts: findById now loads the booking
+    together with its event (include: { event: true }) and returns a
+    BookingWithEvent. That's still one query, the same way findByUser works.
+    cancel is the only caller, so nothing else is affected.
+  - src/services/bookingService.ts: after the ownership check, cancel throws
+    EventAlreadyStartedError when event.startsAt <= now. This uses the same
+    comparison as booking, and it runs before anything is written.
+
+  Check order: the ownership check runs before the start check. So Bob asking to
+  cancel Alice's booking for a started event still gets 404, not 409. A 409
+  would confirm her booking exists, which is exactly what the 404 is meant to
+  hide.
+
+  Still not covered: cancelling twice gives the seats back twice, and two
+  simultaneous cancels are unprotected. Those are red steps 4 and 5.
+
+  Proposed commit:
+  feat: refuse to cancel bookings whose event has already started
+
+  The booking is now loaded with its event, and the service throws
+  EventAlreadyStartedError (409 EVENT_ALREADY_STARTED) when the event's
+  start time is at or before now, after the ownership check and before
+  anything is written.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Shall I commit this green step and write red step 4 (no cancelling twice)?
+
+✻ Cogitated for 41s · done 5:17 PM
+
+❯ sure                                                                          
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Committed as 4f94bc8. Red step 4: no cancelling twice.
+
+● Update(backend\src\__tests__\bookingCancel.test.ts)
+  ⎿  Added 19 lines
+       88      });
+       89    });
+       90 
+       91 +  describe("when the booking is already cancelled", () => {   
+       92 +    it("answers 409 to a second cancel and does not give the s
+          +eats back twice", async () => {                               
+       93 +      const alice = await insertUser();                       
+       94 +      const event = await insertEvent({ code: "ROCK-2027", sea
+          +tsAvailable: 50 });                                           
+       95 +      const booking = await book(alice, event.id, 2);         
+       96 +      await cancelAs(alice, booking.id).expect(200);          
+       97 +      expect(await seatsOf(event.id)).toBe(50);               
+       98 +                                                              
+       99 +      const res = await cancelAs(alice, booking.id);          
+      100 +                                                              
+      101 +      expect(res.status).toBe(409);                           
+      102 +      expect(res.body).toEqual({                              
+      103 +        error: { code: "BOOKING_ALREADY_CANCELLED", message: "
+          +Booking is already cancelled" },                              
+      104 +      });                                                     
+      105 +      expect(await statusOf(booking.id)).toBe("CANCELLED");   
+      106 +      expect(await seatsOf(event.id)).toBe(50);               
+      107 +    });                                                       
+      108 +  });                                                         
+      109 +                                                              
+      110    describe("when the event has already started", () => {
+      111      it.each([
+      112        ["an hour ago", -1 / 24],
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Red step 4 is ready but not committed. The new test fails for the expected
+  reason: the second cancel currently succeeds (200). The other 8 cancel tests
+  still pass.
+
+  What the test expects: Alice books 2 tickets, which takes the event from 50
+  seats to 48. She cancels once, and it's back to 50. The test checks both of
+  those first. Her second cancel must answer 409 with:
+  { "error": { "code": "BOOKING_ALREADY_CANCELLED", "message": "Booking is 
+  already cancelled" } }
+  The booking must stay CANCELLED, and the event must stay at 50 seats.
+
+  ● answers 409 to a second cancel and does not give the seats back twice   
+  Expected: 409  Received: 200
+  Tests: 1 failed, 8 passed, 9 total
+
+  Why the seat check matters: the current repository code adds the booking's
+  tickets back on every cancel. The test stops at the status check, so I didn't
+  see the count, but by reading the code the second cancel would take the event
+  to 52 seats. That's 2 seats that were never really free.
+
+  Status 409 is consistent with the other "the current state doesn't allow this"
+  errors. The code BOOKING_ALREADY_CANCELLED lets the frontend show "already
+  cancelled" instead of a generic failure.
+
+  Proposed commit:
+  test: add failing test for cancelling a booking twice
+
+  A second cancel of the same booking is a 409 BOOKING_ALREADY_CANCELLED
+  and must not give its seats back to the event a second time.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Shall I commit this red step and go on to green step 4?
+
+✻ Crunched for 26s · done 5:19 PM
+
+❯ yes                                                                           
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Update(backend\src\errors\bookingErrors.ts)
+  ⎿  Added 7 lines
+      14    }
+      15  }
+      16 
+      17 +/** A cancel was attempted on a booking that is already cancell
+         +ed. */                                                         
+      18 +export class BookingAlreadyCancelledError extends AppError {   
+      19 +  constructor() {                                              
+      20 +    super(409, "BOOKING_ALREADY_CANCELLED", "Booking is already
+         + cancelled");                                                  
+      21 +  }                                                            
+      22 +}                                                              
+      23 +                                                               
+      24  /** A booking was attempted for an event whose start time has p
+          assed. */
+      25  export class EventAlreadyStartedError extends AppError {
+      26    constructor() {
+
+● Update(backend\src\services\bookingService.ts)
+  ⎿  Added 4 lines
+      108     * its seats go back to the event.
+      109     * @throws BookingNotFoundError when no booking has that id,
+            or it is another user's:
+      110     *   both are reported alike so other users' booking ids are
+            never confirmed.
+      111 +   * @throws BookingAlreadyCancelledError when the booking was
+          + cancelled before.                                            
+      112     * @throws EventAlreadyStartedError when the event's start t
+           ime is now or past.
+      113     */
+      114    async cancel(userId: string, bookingId: string): Promise<Pub
+           licBooking> {
+     ...
+      116      if (!existing || existing.userId !== userId) {
+      117        throw new BookingNotFoundError();
+      118      }
+      119 +    if (existing.status === "CANCELLED") {                    
+      120 +      throw new BookingAlreadyCancelledError();               
+      121 +    }                                                         
+      122      if (existing.event.startsAt <= new Date()) {
+      123        throw new EventAlreadyStartedError();
+      124      }
+
+● Update(backend\src\services\bookingService.ts)
+  ⎿  Added 6 lines, removed 1 line
+       1  import type { Booking, Event } from "../generated/prisma/client
+          ";
+       2 -import { BookingNotFoundError, EventAlreadyStartedError, NotEno
+         -ughSeatsError } from "../errors/bookingErrors";                
+       2 +import {                                                       
+       3 +  BookingAlreadyCancelledError,                                
+       4 +  BookingNotFoundError,                                        
+       5 +  EventAlreadyStartedError,                                    
+       6 +  NotEnoughSeatsError,                                         
+       7 +} from "../errors/bookingErrors";                              
+       8  import { EventNotFoundError } from "../errors/eventErrors";
+       9  import { bookingRepository, type BookingWithEvent } from "../re
+          positories/bookingRepository";
+      10  import { eventRepository } from "../repositories/eventRepositor
+          y";
+
+  Ran 1 shell command (ctrl+o to expand)
+  ⎿  Found 1 new diagnostic issue in 1 file (ctrl+o to expand)
+
+● I committed red step 4 as 779a6e6. Green step 4 is ready but not committed:
+  all 184 tests pass across the 12 suites, and the type check is clean.
+
+  The editor briefly flagged BookingAlreadyCancelledError as missing. That was
+  between my two edits, before the import was added; the type check after both
+  edits passed.
+
+  What changed:
+  - src/errors/bookingErrors.ts: added BookingAlreadyCancelledError, which
+    answers 409 with code BOOKING_ALREADY_CANCELLED and message "Booking is
+    already cancelled".
+  - src/services/bookingService.ts: after the ownership check, cancel throws
+    BookingAlreadyCancelledError when the booking's status is already CANCELLED,
+    before anything is written.
+
+  Check order: first not-yours or missing (404), then already cancelled (409),
+  then event started (409). The "already cancelled" check comes before the start
+  check, so a booking cancelled last week for an event that has now started
+  answers "already cancelled". That describes the booking more accurately than
+  "event has already started".
+
+  This is deliberately still not safe for simultaneous cancels. The service
+  reads the status and the repository writes it in separate steps. Two cancels
+  arriving together can both see CONFIRMED, and both would give the seats back.
+  That's what red step 5 will expose.
+
+  Proposed commit:
+  feat: refuse to cancel a booking twice
+
+  The service throws BookingAlreadyCancelledError (409
+  BOOKING_ALREADY_CANCELLED) when the booking is already cancelled, so
+  its seats are not given back a second time.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Shall I commit this green step and write red step 5 (two cancels at the same
+  moment)?
+✻ Baked for 40s · done 5:21 PM
+
+❯ yes                                                                           
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Committed as 50ab13a. Next is red step 5, a test of two cancels at the same
+  moment, and it opens two database connections in parallel first so the race
+  really overlaps. · summary
+
+● Update(backend\src\__tests__\bookingCancel.test.ts)
+  ⎿  Added 25 lines
+      107      });
+      108    });
+      109 
+      110 +  describe("when the same booking is cancelled twice at the sa
+          +me time", () => {                                             
+      111 +    it("lets exactly one cancel through and gives the seats ba
+          +ck only once", async () => {                                  
+      112 +      const alice = await insertUser();                       
+      113 +      const event = await insertEvent({ code: "ROCK-2027", sea
+          +tsAvailable: 50 });                                           
+      114 +      const booking = await book(alice, event.id, 2);         
+      115 +                                                              
+      116 +      // Read together so the pool already holds a database co
+          +nnection for each cancel;                                     
+      117 +      // otherwise the second cancel waits for a new connectio
+          +n and never overlaps the first.                               
+      118 +      expect(await Promise.all([seatsOf(event.id), statusOf(bo
+          +oking.id)])).toEqual([48, "CONFIRMED"]);                      
+      119 +                                                              
+      120 +      // Both requests are in flight together, as from two ope
+          +n tabs; neither waits for the other.                          
+      121 +      const responses = await Promise.all([cancelAs(alice, boo
+          +king.id), cancelAs(alice, booking.id)]);                      
+      122 +                                                              
+      123 +      const statuses = responses.map((res) => res.status).sort
+          +();                                                           
+      124 +      expect(statuses).toEqual([200, 409]);                   
+      125 +      const loser = responses.find((res) => res.status === 409
+          +)!;                                                           
+      126 +      expect(loser.body).toEqual({                            
+      127 +        error: { code: "BOOKING_ALREADY_CANCELLED", message: "
+          +Booking is already cancelled" },                              
+      128 +      });                                                     
+      129 +                                                              
+      130 +      expect(await statusOf(booking.id)).toBe("CANCELLED");   
+      131 +      expect(await seatsOf(event.id)).toBe(50);               
+      132 +    });                                                       
+      133 +  });                                                         
+      134 +                                                              
+      135    describe("when the event has already started", () => {
+      136      it.each([
+      137        ["an hour ago", -1 / 24],
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Red step 5 is ready but not committed. The new test fails for the expected
+  reason: both cancels get 200. It failed in 10 runs out of 10, and the other 9
+  cancel tests still pass.
+
+  What the test expects: Alice books 2 tickets, which leaves the event at 48
+  seats. She then sends two cancels for the same booking at once, as if from two
+  open tabs:
+  - One cancel gets 200 and the other gets 409 BOOKING_ALREADY_CANCELLED (full
+    error body checked).
+  - The booking ends CANCELLED.
+  - The event is back to 50 seats, so the tickets were returned only once.
+
+  - Expected: [200, 409]
+  + Received: [200, 200]
+  Tests: 1 failed, 9 passed, 10 total   (same in 10 out of 10 runs)
+
+  What goes wrong now: both requests read the booking as CONFIRMED before either
+  writes, so both pass the "already cancelled" check. Both then run the
+  repository's cancel, which adds the 2 tickets back each time. Going by the
+  code, the event would end at 52 seats; the test stops at the status check, so
+  I didn't see the count.
+
+  About the parallel read before the race: as with the booking race, the test
+  reads the seat count and the booking's status in parallel before sending the
+  cancels, and doubles that read as a check of the starting state. That opens
+  two database connections, so the two cancels really overlap. The comment in
+  the test explains why.
+
+  My plan for green step 5: the same technique as the overselling fix. The
+  repository would change the booking's status with a conditional update: UPDATE
+  … SET status = CANCELLED WHERE id = … AND status = CONFIRMED. Only if that
+  matches a row does it add the seats back, in the same transaction. The cancel
+  that loses the race waits for the row lock, then sees CANCELLED, matches no
+  row, and gets 409.
+
+  Proposed commit:
+  test: add failing test for cancelling the same booking twice at once
+
+  Two simultaneous cancels of one booking must not both succeed: exactly
+  one gets through, the other gets 409 BOOKING_ALREADY_CANCELLED, and the
+  seats are given back only once.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Shall I commit this red step and go on to green step 5?
+
+✻ Cogitated for 1m 49s · done 5:23 PM
+
+❯ sure                                                                          
+
+  Read 2 files, ran 1 shell command (ctrl+o to expand)
+
+● Committed as 50eabfc; step 5 is green. I'm making the repository's cancel a
+  conditional update that returns null on a lost race, with the service turning
+  that null into an error. · summary
+
+● Update(backend\src\repositories\bookingRepository.ts)
+  ⎿  Added 16 lines, removed 3 lines
+      53 
+      54    /**
+      55     * Marks the booking as cancelled and gives its tickets back
+          to the event's
+      56 -   * seats, in one transaction.                                
+      56 +   * seats, in one transaction, but only while the booking is s
+         +till confirmed.                                                
+      57 +   *                                                           
+      58 +   * The status is checked by the database in the same statemen
+         +t that changes                                                 
+      59 +   * it: a competing cancel that already updated the row holds 
+         +its lock, so                                                   
+      60 +   * this one waits, then sees CANCELLED and matches no row. A 
+         +status read                                                    
+      61 +   * earlier could already be stale.                           
+      62 +   * @returns The cancelled booking, or null when it was no lon
+         +ger confirmed (nothing is written).                            
+      63     */
+      58 -  cancel(id: string): Promise<Booking> {                       
+      64 +  cancelIfConfirmed(id: string): Promise<Booking | null> {     
+      65      return prisma.$transaction(async (tx) => {
+      60 -      const booking = await tx.booking.update({ where: { id }, 
+         -data: { status: "CANCELLED" } });                              
+      66 +      const { count } = await tx.booking.updateMany({          
+      67 +        where: { id, status: "CONFIRMED" },                    
+      68 +        data: { status: "CANCELLED" },                         
+      69 +      });                                                      
+      70 +      if (count === 0) {                                       
+      71 +        return null;                                           
+      72 +      }                                                        
+      73 +      const booking = await tx.booking.findUniqueOrThrow({ wher
+         +e: { id } });                                                  
+      74        await tx.event.update({
+      75          where: { id: booking.eventId },
+      76          data: { seatsAvailable: { increment: booking.tickets }
+          },
+
+● Update(backend\src\services\bookingService.ts)
+  ⎿  Added 5 lines, removed 1 line
+      127      if (existing.event.startsAt <= new Date()) {
+      128        throw new EventAlreadyStartedError();
+      129      }
+      130 -    const booking = await bookingRepository.cancel(bookingId);
+      130 +    // The status above may be stale by now; the repository re
+          +-checks it as it cancels.                                     
+      131 +    const booking = await bookingRepository.cancelIfConfirmed(
+          +bookingId);                                                   
+      132 +    if (!booking) {                                           
+      133 +      throw new BookingAlreadyCancelledError();               
+      134 +    }                                                         
+      135      return toPublicBooking(booking);
+      136    },
+      137  };
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All 185 tests pass and the cancel suite went 10 for 10. To confirm the
+  database's status check is what makes the race test pass, I'll remove it
+  temporarily, run the test, and restore the file. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Green step 5 is ready but not committed. Two simultaneous cancels now return
+  the seats only once. All 185 tests pass, the cancel suite passed 10 runs out
+  of 10, and the type check is clean.
+
+  What changed:
+  - src/repositories/bookingRepository.ts: cancel is now cancelIfConfirmed(id).
+    In one transaction it does three things:
+    a. Runs updateMany({ where: { id, status: "CONFIRMED" }, data: { status: 
+       "CANCELLED" } }). If that matches no row, it returns null without writing
+       anything.
+    b. Reads the booking it just cancelled, which is locked by this transaction,
+       to get its tickets and event.
+    c. Adds those tickets back to the event's seats.
+  - src/services/bookingService.ts: throws BookingAlreadyCancelledError when the
+    repository returns null. A comment explains that the status read earlier
+    may be stale and the repository re-checks it.
+
+  How the race works now: both cancels pass the service's "already cancelled"
+  check. The first update locks the booking's row and sets it to CANCELLED. The
+  second waits for that lock, re-checks status = CONFIRMED, finds no match, and
+  gets 409. The seats come back once.
+
+  Proof that the database check is what matters: with status: "CONFIRMED"
+  removed temporarily, the race test failed (200, 200). With the file restored,
+  all 10 cancel tests passed again. The working tree holds only the green
+  change.
+
+  Same split as after the booking refactor: the service decides every rule and
+  every error. The repository does only database work, including the conditional
+  update that guards the race.
+
+  Proposed commit:
+  fix: stop simultaneous cancels from giving the seats back twice
+
+  The booking is now cancelled with a conditional update that only
+  matches while it is still CONFIRMED, so the database re-checks the
+  status under the row lock. When two cancels of one booking race,
+  exactly one gets through and the other gets 409
+  BOOKING_ALREADY_CANCELLED; the seats come back only once.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  That completes every cancel case you listed. master will be 13 commits ahead
+  of GitHub once this is committed: the 2 from GET /api/bookings/me and 11 from
+  cancelling.
+
+  Shall I commit this green step, and do you want me to push master to GitHub as
+  well?
+
+✻ Worked for 2m 41s · done 5:27 PM
+
+❯ commit and push it                                                            
+
+  Pushed to master (ctrl+o to expand)
+
+● I committed green step 5 as 31b13c2 and pushed master to GitHub; the local
+  branch is in sync. I said 13 commits earlier, but it was 12: 2 for GET 
+  /api/bookings/me and 10 for cancelling.
+
+  ┌──────────────────┬──────────────────────────────────────────────────────┐
+  │       Step       │                        Commit                        │
+  ├──────────────────┼──────────────────────────────────────────────────────┤
+  │ My bookings, red │ 1c36010 test: listing my bookings on GET             │
+  │                  │ /api/bookings/me                                     │
+  ├──────────────────┼──────────────────────────────────────────────────────┤
+  │ My bookings,     │ 0014926 feat: add GET /api/bookings/me               │
+  │ green            │                                                      │
+  ├──────────────────┼──────────────────────────────────────────────────────┤
+  │ Cancel 1, red    │ 061edf0 test: cancelling a booking                   │
+  ├──────────────────┼──────────────────────────────────────────────────────┤
+  │ Cancel 1, green  │ d139831 feat: add POST /api/bookings/:id/cancel      │
+  ├──────────────────┼──────────────────────────────────────────────────────┤
+  │ Cancel 2, red    │ b0dabe4 test: another user's or a missing booking    │
+  ├──────────────────┼──────────────────────────────────────────────────────┤
+  │ Cancel 2, green  │ 3011c81 feat: only the user who booked can cancel    │
+  ├──────────────────┼──────────────────────────────────────────────────────┤
+  │ Cancel 3, red    │ bb4fb0f test: cancelling after the event has started │
+  ├──────────────────┼──────────────────────────────────────────────────────┤
+  │ Cancel 3, green  │ 4f94bc8 feat: refuse after the event has started     │
+  ├──────────────────┼──────────────────────────────────────────────────────┤
+  │ Cancel 4, red    │ 779a6e6 test: cancelling twice                       │
+  ├──────────────────┼──────────────────────────────────────────────────────┤
+  │ Cancel 4, green  │ 50ab13a feat: refuse to cancel twice                 │
+  ├──────────────────┼──────────────────────────────────────────────────────┤
+  │ Cancel 5, red    │ 50eabfc test: two cancels at the same moment         │
+  ├──────────────────┼──────────────────────────────────────────────────────┤
+  │ Cancel 5, green  │ 31b13c2 fix: give the seats back only once           │
+  └──────────────────┴──────────────────────────────────────────────────────┘
+
+  POST /api/bookings/:id/cancel now behaves like this:
+  - The user who booked can cancel. The booking becomes CANCELLED and still
+    shows in GET /api/bookings/me, and its seats go back to the event.
+  - Another user's booking and a missing booking both get 404 BOOKING_NOT_FOUND.
+  - An event that has already started gets 409 EVENT_ALREADY_STARTED.
+  - A second cancel gets 409 BOOKING_ALREADY_CANCELLED, and the seats aren't
+    returned again.
+  - When two cancels arrive at once, exactly one succeeds and the seats come
+    back once, using the same conditional-update technique as the overselling
+    fix.
+  - Signed-out requests get 401.
+
+  These gaps are still open:
+  - A token for a deleted user still gets 500 when booking.
+  - The bookings list has no tie-breaker for bookings made at exactly the same
+    moment.
+  - The bookings list has no paging.
+
+✻ Cogitated for 13s · done 5:29 PM
+
+❯ POST /api/events/:id/add-seats                                                
+  admin adds seat to event                                                      
+  normal user error and seats dont change                                       
+  signed out user error                                                         
+                                                                                
+  test for bad seat numbers negative decimal etc missing value huge number      
+                                                                                
+  adding seat for event that does not exist in first place                      
+
+● Here's how I'll split this into one red/green pair at a time:
+
+  1. An admin adds seats: 200 with the updated event, and the seats go up. A
+     normal user gets 403 and a signed-out user gets 401, with the seats
+     unchanged in both cases.
+  2. Bad seat numbers: missing, 0, negative, fraction, string, null, and a huge
+     number (3,000,000,000) all get 400 VALIDATION_ERROR, and nothing changes.
+  3. The event doesn't exist: 404 EVENT_NOT_FOUND.
+
+  There's one extra case I'd suggest as step 4. Adding a number that's valid on
+  its own can still push the total past the largest value the database can
+  store. For example, 2,147,483,647 added to 50 seats would give a 500. I'll
+  raise it after step 3.
+
+  The access-control tests go in step 1. While the route doesn't exist they fail
+  for a real reason; added after green, they would pass immediately.
+
+  Red step 1:
+
+● Write(backend\src\__tests__\eventAddSeats.test.ts)
+  ⎿  Wrote 62 lines to backend\src\__tests__\eventAddSeats.test.ts
+      1 import request from "supertest";
+      2 import app from "../app";
+      3 import { prisma } from "../lib/prisma";
+      4 import type { Role } from "../generated/prisma/enums";
+      5 import { clearEvents, insertEvent, tokenFor } from "./support/fix
+        tures";
+      6 
+      7 /** Sends POST /api/events/:id/add-seats as a signed-in user with
+         the given role. */
+      8 const addSeatsAs = (role: Role, eventId: string, body: object) =>
+     … +54 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Red step 1 for adding seats is ready but not committed. All 4 tests fail for
+  the expected reason: the route doesn't exist yet, so every request gets 404.
+
+  What the tests expect (in the new file src/__tests__/eventAddSeats.test.ts):
+  1. An admin adds seats. On an event with 50 seats, an admin sends { "seats": 
+     10 }. The answer must be 200 with the updated event, in the same shape the
+     other event endpoints use: { id, code, name, venue, category, startsAt, 
+     price: 250, seatsAvailable: 60 }. The database must also show 60 seats.
+  2. Access control. In each case the seats must stay at 50:
+     - No token gets 401 AUTH_REQUIRED.
+     - An invalid token gets 401 INVALID_TOKEN.
+     - A normal user gets 403 FORBIDDEN.
+
+  ● lets an ADMIN add seats and returns the updated event with 200     Expected:
+  200  Received: 404
+  ● refuses when no token is sent and leaves the seats as they were    Expected:
+  401  Received: 404
+  ● refuses when the token is invalid and leaves the seats as they were 
+  Expected: 401  Received: 404
+  ● refuses when the user is not an ADMIN and leaves the seats as they were 
+  Expected: 403  Received: 404
+  Tests: 4 failed, 4 total
+
+  Design choices:
+  - The body is { "seats": n }, and it means "add n", not "set the count to n".
+    Setting the count is what PUT /api/events/:id already does.
+  - I'll add the seats in a single database update (seatsAvailable = 
+    seatsAvailable + n). Then an admin adding seats while users book at the same
+    moment can't lose either change, with no locking needed.
+  - The tests use tokenFor("ADMIN"), the same made-up admin the other event
+    tests use. Adding seats stores nothing that points at the user, so no real
+    user is needed.
+
+  Proposed commit:
+  test: add failing tests for adding seats on POST /api/events/:id/add-seats
+
+  An ADMIN adds seats to an event and gets the updated event back; a
+  normal user gets 403 and a signed-out request 401, and neither changes
+  the seats.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Shall I commit this red step and go on to green step 1?
+
+✻ Sautéed for 48s · done 5:33 PM
+
+❯ sure                                                                          
+
+  Read 4 files, ran 1 shell command (ctrl+o to expand)
+
+● Committed as 897bf80. Now green step 1: the route, controller, service and
+  repository code, with no body validation and no not-found handling yet.
+
+● Update(backend\src\repositories\eventRepository.ts)
+  ⎿  Added 8 lines
+      117        throw err;
+      118      }
+      119    },
+      120 +                                                              
+      121 +  /**                                                         
+      122 +   * Adds seats to the event in a single statement (seatsAvail
+          +able + seats),                                                
+      123 +   * so it cannot lose a booking or another addition made at t
+          +he same moment.                                               
+      124 +   */                                                         
+      125 +  addSeats(id: string, seats: number): Promise<Event> {       
+      126 +    return prisma.event.update({ where: { id }, data: { seatsA
+          +vailable: { increment: seats } } });                          
+      127 +  },                                                          
+      128  };
+
+● Update(backend\src\services\eventService.ts)
+  ⎿  Added 6 lines
+      54    async delete(id: string): Promise<void> {
+      55      await eventRepository.delete(id);
+      56    },
+      57 +                                                               
+      58 +  /** Adds seats on top of those the event has left. */        
+      59 +  async addSeats(id: string, seats: number): Promise<PublicEven
+         +t> {                                                           
+      60 +    const event = await eventRepository.addSeats(id, seats);   
+      61 +    return toPublicEvent(event);                               
+      62 +  },                                                           
+      63  };
+
+● Update(backend\src\controllers\eventController.ts)  ⎿  Added 5 lines
+      35      await eventService.delete(req.params.id as string);
+      36      res.status(204).end();
+      37    },
+      38 +                                                               
+      39 +  async addSeats(req: Request, res: Response): Promise<void> { 
+      40 +    const event = await eventService.addSeats(req.params.id as 
+         +string, req.body.seats);                                       
+      41 +    res.status(200).json(event);                               
+      42 +  },                                                           
+      43  };
+
+● Update(backend\src\routes\events.ts)
+  ⎿  Added 1 line
+      16  router.post("/", requireAuth, requireRole("ADMIN"), validateBod
+          y(createEventSchema), eventController.create);
+      17  router.put("/:id", requireAuth, requireRole("ADMIN"), validateB
+          ody(updateEventSchema), eventController.update);
+      18  router.delete("/:id", requireAuth, requireRole("ADMIN"), eventC
+          ontroller.delete);
+      19 +router.post("/:id/add-seats", requireAuth, requireRole("ADMIN")
+         +, eventController.addSeats);                                   
+      20  router.post("/:id/book", requireAuth, validateBody(bookTicketsS
+          chema), bookingController.book);
+      21 
+      22  export default router;
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Green step 1 for adding seats is ready but not committed. All 189 tests pass
+  across the 13 suites, and the type check is clean.
+
+  What changed:
+  - src/routes/events.ts: added router.post("/:id/add-seats", requireAuth, 
+    requireRole("ADMIN"), eventController.addSeats). It uses the same sign-in
+    and admin checks as PUT and DELETE, so the 401 and 403 answers come from
+    code that already exists.
+  - src/controllers/eventController.ts: addSeats passes the event id and
+    req.body.seats to the service, then answers 200 with the event.
+  - src/services/eventService.ts: addSeats(id, seats) calls the repository and
+    returns the event in its usual API shape.
+  - src/repositories/eventRepository.ts: addSeats(id, seats) is a single update
+    with seatsAvailable: { increment: seats }. Postgres adds the seats to the
+    current count in one statement, so a booking or another addition at the same
+    moment can't overwrite it.
+
+  What's deliberately still missing (steps 2 and 3 will drive these):
+  - No body validation. A missing value, 0, a negative or a fraction would be
+    passed straight to the database. A negative number would even remove seats.
+  - A missing event gives 500, from Prisma's not-found error.
+
+  Proposed commit:
+  feat: add POST /api/events/:id/add-seats for admins to add seats
+
+  The seats are added in a single statement on top of those left, so
+  the change cannot lose a booking made at the same moment. Only an
+  ADMIN may call it.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Shall I commit this green step and write red step 2 (bad seat numbers)?
+
+✻ Crunched for 57s · done 5:35 PM
+
+❯ sure go ahead                                                                 
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Update(backend\src\__tests__\eventAddSeats.test.ts)
+  ⎿  Added 22 lines
+      37      expect(await seatsOf(event.id)).toBe(60);
+      38    });
+      39 
+      40 +  describe("validation of seats", () => {                      
+      41 +    const BAD_SEATS = "Seats must be a whole number of at least
+         + 1";                                                           
+      42 +                                                               
+      43 +    it.each([                                                  
+      44 +      ["is missing", {}, BAD_SEATS],                           
+      45 +      ["is zero", { seats: 0 }, BAD_SEATS],                    
+      46 +      ["is negative", { seats: -5 }, BAD_SEATS],               
+      47 +      ["has a fraction", { seats: 1.5 }, BAD_SEATS],           
+      48 +      ["is a numeric string", { seats: "10" }, BAD_SEATS],     
+      49 +      ["is null", { seats: null }, BAD_SEATS],                 
+      50 +      ["is far more than the database can hold (3,000,000,000)"
+         +, { seats: 3_000_000_000 }, "Seats must not exceed 2147483647"]
+         +,                                                              
+      51 +    ])("answers 400 when seats %s and leaves the seats as they 
+         +were", async (_case, body, message) => {                       
+      52 +      const event = await insertEvent({ code: "ROCK-2027", seat
+         +sAvailable: 50 });                                             
+      53 +                                                               
+      54 +      const res = await addSeatsAs("ADMIN", event.id, body);   
+      55 +                                                               
+      56 +      expect(res.status).toBe(400);                            
+      57 +      expect(res.body).toEqual({ error: { code: "VALIDATION_ERR
+         +OR", message } });                                             
+      58 +      expect(await seatsOf(event.id)).toBe(50);                
+      59 +    });                                                        
+      60 +  });                                                          
+      61 +                                                               
+      62    describe("access control", () => {
+      63      it.each([
+      64        ["no token is sent", undefined, 401, { code: "AUTH_REQUIR
+          ED", message: "Authentication required" }],
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I committed green step 1 as 4bb4e4c. Red step 2 is ready but not committed:
+  all 7 new tests fail for the expected reason, because nothing checks seats
+  yet. The 4 tests from step 1 still pass.
+
+  Each case must answer 400 VALIDATION_ERROR and leave the event's 50 seats as
+  they were:
+
+  ┌────────────┬────────────────────────────────┬───────────────────────────┐
+  │   seats    │        Expected message        │        Now answers        │
+  ├────────────┼────────────────────────────────┼───────────────────────────┤
+  │ missing    │ Seats must be a whole number   │ 500                       │
+  │            │ of at least 1                  │                           │
+  ├────────────┼────────────────────────────────┼───────────────────────────┤
+  │ 0          │ same                           │ 200: a pointless update   │
+  ├────────────┼────────────────────────────────┼───────────────────────────┤
+  │ -5         │ same                           │ 200: removes 5 seats      │
+  ├────────────┼────────────────────────────────┼───────────────────────────┤
+  │ 1.5        │ same                           │ 200: Postgres quietly     │
+  │            │                                │ rounds it                 │
+  ├────────────┼────────────────────────────────┼───────────────────────────┤
+  │ "10"       │ same                           │ 500                       │
+  ├────────────┼────────────────────────────────┼───────────────────────────┤
+  │ null       │ same                           │ 500                       │
+  ├────────────┼────────────────────────────────┼───────────────────────────┤
+  │ 3000000000 │ Seats must not exceed          │ 500: too big for the      │
+  │            │ 2147483647                     │ database column           │
+  └────────────┴────────────────────────────────┴───────────────────────────┘
+
+  Design choices:
+  - The main message follows the wording already used for seatsAvailable when
+    creating an event, and for tickets when booking.
+  - The huge number gets its own message. "Must be a whole number of at least 1"
+    would be misleading for 3,000,000,000, since it is one. The upper-limit
+    message follows the existing "Price must not exceed …" pattern in the event
+    schema.
+  - Why 2,147,483,647: it's the largest value the Int seats column can hold, so
+    anything above it can never be stored.
+  - The -5 row shows this is a real bug, not just tidiness: an admin could
+    quietly take seats away through this endpoint.
+
+  Proposed commit:
+  test: add failing tests for validating seats on POST /api/events/:id/add-seats
+
+  Seats must be a whole number of at least 1 and no more than an Int
+  column can hold; anything else is a 400 VALIDATION_ERROR that leaves
+  the event's seats untouched.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Shall I commit this red step and go on to green step 2?
+
+✻ Crunched for 30s · done 5:38 PM
+
+❯ sure commit and go to green                                                   
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● Update(backend\src\validation\eventSchemas.ts)
+  ⎿  Added 14 lines
+      48 
+      49  export type UpdateEventInput = z.infer<typeof updateEventSchema
+          >;
+      50 
+      51 +/** The largest value an Int (PostgreSQL integer) column can ho
+         +ld. */                                                         
+      52 +const MAX_INT = 2_147_483_647;                                 
+      53 +const BAD_ADDED_SEATS = "Seats must be a whole number of at lea
+         +st 1";                                                         
+      54 +                                                               
+      55 +/** Body of POST /api/events/:id/add-seats: how many seats to a
+         +dd. */                                                         
+      56 +export const addSeatsSchema = z.object({                       
+      57 +  seats: z                                                     
+      58 +    .int({ error: BAD_ADDED_SEATS })                           
+      59 +    .min(1, BAD_ADDED_SEATS)                                   
+      60 +    .max(MAX_INT, `Seats must not exceed ${MAX_INT}`),         
+      61 +});                                                            
+      62 +                                                               
+      63 +export type AddSeatsInput = z.infer<typeof addSeatsSchema>;    
+      64 +                                                               
+      65  /** "YYYY-MM-DD" with no time part. */
+      66  const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+      67 
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I committed red step 2 as 8cd6d05. Green step 2 is ready but not committed:
+  all 196 tests pass across the 13 suites, and the type check is clean.
+
+  What changed:
+  - src/validation/eventSchemas.ts: added addSeatsSchema:
+  seats: z.int({ error: BAD_ADDED_SEATS })
+    .min(1, BAD_ADDED_SEATS)
+    .max(MAX_INT, `Seats must not exceed ${MAX_INT}`)
+    z.int rejects a missing value, null, strings and fractions with "Seats must
+    be a whole number of at least 1". .min(1) rejects 0 and negative numbers
+    with the same message. .max turns 3,000,000,000 into "Seats must not exceed
+    2147483647" instead of a database 500. MAX_INT is a named constant with a
+    comment saying it's the Int column's limit.
+  - src/routes/events.ts: the add-seats route now runs
+    validateBody(addSeatsSchema) after the sign-in and admin checks. So a normal
+    user still gets 403, whatever body they send.
+  - src/controllers/eventController.ts: reads seats from the checked body
+    (req.body as AddSeatsInput), the same way update does.
+
+  Proposed commit:
+  feat: validate seats on POST /api/events/:id/add-seats
+
+  Seats must be a whole number from 1 up to what an Int column can hold,
+  checked by Zod before anything is written, so bad input is a 400
+  VALIDATION_ERROR rather than a 500 or a call that removes seats.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Shall I commit this green step and write red step 3 (adding seats to an event
+  that doesn't exist)?
+
+✻ Cooked for 57s · done 5:40 PM
+
+❯ sure                                                                          
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Update(backend\src\__tests__\eventAddSeats.test.ts)
+  ⎿  Added 15 lines
+      59      });
+      60    });
+      61 
+      62 +  describe("when the event does not exist", () => {            
+      63 +    it.each([                                                  
+      64 +      ["no event has that id", "6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3
+         +d4e5f"],                                                       
+      65 +      ["the id is not a valid UUID", "not-a-uuid"],            
+      66 +    ])("answers 404 when %s and changes no other event", async 
+         +(_case, id) => {                                               
+      67 +      const bystander = await insertEvent({ code: "ROCK-2027", 
+         +seatsAvailable: 50 });                                         
+      68 +                                                               
+      69 +      const res = await addSeatsAs("ADMIN", id, { seats: 10 });
+      70 +                                                               
+      71 +      expect(res.status).toBe(404);                            
+      72 +      expect(res.body).toEqual({ error: { code: "EVENT_NOT_FOUN
+         +D", message: "Event not found" } });                           
+      73 +      expect(await seatsOf(bystander.id)).toBe(50);            
+      74 +    });                                                        
+      75 +  });                                                          
+      76 +                                                               
+      77    describe("access control", () => {
+      78      it.each([
+      79        ["no token is sent", undefined, 401, { code: "AUTH_REQUIR
+          ED", message: "Authentication required" }],
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I committed green step 2 as e88cd67. Red step 3 is ready but not committed:
+  both new tests fail for the expected reason, and the other 11 add-seats tests
+  still pass.
+
+  What the tests expect: an admin adds 10 seats using either a well-formed id
+  that matches no event, or "not-a-uuid". Both must answer 404 with the same
+  body the PUT, DELETE and booking routes use:
+  { "error": { "code": "EVENT_NOT_FOUND", "message": "Event not found" } }
+  There's also one other event in the database, and it must keep its 50 seats.
+
+  ● answers 404 when no event has that id and changes no other event      
+  Expected: 404  Received: 500
+  ● answers 404 when the id is not a valid UUID and changes no other event 
+  Expected: 404  Received: 500
+  Tests: 2 failed, 11 passed, 13 total
+
+  Right now both get 500. Prisma's update throws its not-found error (P2025),
+  which isn't an AppError, so the error middleware turns it into INTERNAL_ERROR.
+
+  Proposed commit:
+  test: add failing tests for adding seats to a missing event
+
+  Adding seats to an event that does not exist is a 404 EVENT_NOT_FOUND
+  that changes no other event.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  Shall I commit this red step and go on to green step 3?
+
+✻ Crunched for 21s · done 5:41 PM
+
+❯ yes sure                                                                      
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● Committed as 08fa6a5. Now green step 3. I'll follow the pattern update and
+  delete already use in this repository: catch Prisma's not-found error and turn
+  it into EventNotFoundError.
+
+● Update(backend\src\repositories\eventRepository.ts)
+  ⎿  Added 10 lines, removed 2 lines
+      121    /**
+      122     * Adds seats to the event in a single statement (seatsAvail
+           able + seats),
+      123     * so it cannot lose a booking or another addition made at t
+           he same moment.
+      124 +   * @throws EventNotFoundError when no event has that id.    
+      125     */
+      125 -  addSeats(id: string, seats: number): Promise<Event> {       
+      126 -    return prisma.event.update({ where: { id }, data: { seatsA
+          -vailable: { increment: seats } } });                          
+      126 +  async addSeats(id: string, seats: number): Promise<Event> { 
+      127 +    try {                                                     
+      128 +      return await prisma.event.update({ where: { id }, data: 
+          +{ seatsAvailable: { increment: seats } } });                  
+      129 +    } catch (err) {                                           
+      130 +      if (isRecordNotFound(err)) {                            
+      131 +        throw new EventNotFoundError();                       
+      132 +      }                                                       
+      133 +      throw err;                                              
+      134 +    }                                                         
+      135    },
+      136  };
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All 198 tests pass now, so step 3 is green. Before writing up, I'll run a
+  throwaway probe test for the case of a valid number pushing the total past the
+  column limit, then delete it. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Green step 3 is ready but not committed. All 198 tests pass across the 13
+  suites, and the type check is clean.
+
+  What changed, in src/repositories/eventRepository.ts: addSeats now catches
+  Prisma's not-found error and throws EventNotFoundError (404 EVENT_NOT_FOUND).
+  That's the same try/catch with isRecordNotFound that update and delete already
+  use in this file.
+
+  Proposed commit:
+  feat: answer 404 when adding seats to a missing event
+
+  The repository turns Prisma's not-found error into EventNotFoundError,
+  as update and delete already do, instead of letting it become a 500.
+
+
+  Co-authored-by: Claude <claude@users.noreply.github.com>
+
+  That covers everything you listed for add-seats.
+
+  One gap is still open, and the probe confirmed it. An admin adds 2,147,483,647
+  seats to an event that has 50. Each number is valid on its own, but the total
+  doesn't fit in the column:
+  status: 500 {"error":{"code":"INTERNAL_ERROR","message":"Something went 
+  wrong"}}  seats after: 50
+  Nothing gets corrupted, since Postgres refuses the update and the seats stay
+  at 50. But the admin gets a meaningless 500. I'd suggest a red/green step 4:
+  - Expect 409 SEAT_LIMIT_EXCEEDED ("Seats available cannot exceed 2147483647"),
+    with the seats unchanged.
+  - Fix: add the seats with a conditional update, WHERE seatsAvailable <= 
+    2147483647 − seats. That's the same technique as the overselling fix, so it
+    also holds if two admins add seats at the same moment.
+
+  Shall I commit green step 3 and then write red step 4 for this limit?
+
+✻ Crunched for 1m 5s · done 5:43 PM
+
+❯ commit 3 ig step 4 is fine no admin would do it                               
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I committed green step 3 as cec160b, so POST /api/events/:id/add-seats is
+  done:
+  - Admin: an admin adds seats and gets 200 with the updated event.
+  - Not allowed: a normal user gets 403 and a signed-out request gets 401, and
+    the seats don't change.
+  - Bad seat numbers: missing, 0, negative, fraction, string, null and
+    3,000,000,000 all get 400 VALIDATION_ERROR.
+  - Missing event: 404 EVENT_NOT_FOUND.
+
+  I've skipped step 4 as you said. An admin adding enough seats to pass the
+  database limit still gets a 500, but the seats aren't changed.
+
+  master is 6 commits ahead of GitHub (3 red, 3 green). You didn't ask to push
+  this time, so I haven't.
+
+  Want me to push those 6 commits to GitHub?
+✻ Worked for 5s · done 5:45 PM
+
+❯ yes please                                                                    
+
+  Pushed to master (ctrl+o to expand)
+
+● I pushed the 6 add-seats commits to GitHub, and the local master is now in
+  sync with it.
+
+  ┌─────────┬───────────────────────────────────────────────────────────────┐
+  │  Step   │                            Commit                             │
+  ├─────────┼───────────────────────────────────────────────────────────────┤
+  │ Red 1   │ 897bf80 test: adding seats on POST /api/events/:id/add-seats  │
+  ├─────────┼───────────────────────────────────────────────────────────────┤
+  │ Green 1 │ 4bb4e4c feat: add POST /api/events/:id/add-seats for admins   │
+  ├─────────┼───────────────────────────────────────────────────────────────┤
+  │ Red 2   │ 8cd6d05 test: validating seats                                │
+  ├─────────┼───────────────────────────────────────────────────────────────┤
+  │ Green 2 │ e88cd67 feat: validate seats                                  │
+  ├─────────┼───────────────────────────────────────────────────────────────┤
+  │ Red 3   │ 08fa6a5 test: adding seats to a missing event                 │
+  ├─────────┼───────────────────────────────────────────────────────────────┤
+  │ Green 3 │ cec160b feat: answer 404 when adding seats to a missing event │
+  └─────────┴───────────────────────────────────────────────────────────────┘
+
+✻ Crunched for 7s · done 5:45 PM
