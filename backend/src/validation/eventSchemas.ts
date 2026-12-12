@@ -15,7 +15,8 @@ const requiredText = (message: string) => z.string({ error: message }).trim().mi
  * failing one (code, name, venue, category, startsAt, price, seats) is reported.
  */
 export const createEventSchema = z.object({
-  code: requiredText("Code is required"),
+  // Stored uppercased, so "rock-2027" and "ROCK-2027" are the same code.
+  code: requiredText("Code is required").toUpperCase(),
   name: requiredText("Name is required"),
   venue: requiredText("Venue is required"),
   category: z.enum(EventCategory, { error: `Category must be one of ${CATEGORIES.join(", ")}` }),
