@@ -59,6 +59,21 @@ describe("POST /api/events/:id/add-seats", () => {
     });
   });
 
+  describe("when the event does not exist", () => {
+    it.each([
+      ["no event has that id", "6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f"],
+      ["the id is not a valid UUID", "not-a-uuid"],
+    ])("answers 404 when %s and changes no other event", async (_case, id) => {
+      const bystander = await insertEvent({ code: "ROCK-2027", seatsAvailable: 50 });
+
+      const res = await addSeatsAs("ADMIN", id, { seats: 10 });
+
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual({ error: { code: "EVENT_NOT_FOUND", message: "Event not found" } });
+      expect(await seatsOf(bystander.id)).toBe(50);
+    });
+  });
+
   describe("access control", () => {
     it.each([
       ["no token is sent", undefined, 401, { code: "AUTH_REQUIRED", message: "Authentication required" }],
