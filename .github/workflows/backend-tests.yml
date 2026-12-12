@@ -1,0 +1,60 @@
+name: Backend tests
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend-tests.yml"
+  pull_request:
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend-tests.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: backend
+
+    # Same database, user and host port as the db-test service in docker-compose.yml,
+    # so the committed backend/.env.test works unchanged.
+    services:
+      db-test:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ticketing
+          POSTGRES_PASSWORD: ticketing
+          POSTGRES_DB: ticketing_test
+        ports:
+          - 5441:5432
+        options: >-
+          --health-cmd "pg_isready -U ticketing -d ticketing_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The Prisma client is generated into src/generated/prisma, which is not committed.
+      - name: Generate Prisma client
+        run: npx dotenv -e .env.test -- prisma generate
+
+      - name: Type-check
+        run: npm run typecheck
+
+      # pretest applies the migrations to the test database first.
+      - name: Run tests
+        run: npm test
