@@ -31,3 +31,19 @@ export interface Event {
   price: number;
   seatsAvailable: number;
 }
+
+/** Mirrors the BookingStatus enum in backend/prisma/schema.prisma. */
+export type BookingStatus = "CONFIRMED" | "CANCELLED";
+
+/** Mirrors PublicBooking in backend/src/services/bookingService.ts. */
+export interface Booking {
+  id: string;
+  eventId: string;
+  userId: string;
+  tickets: number;
+  /** What was paid, fixed when booked: the price then times the tickets. */
+  totalPrice: number;
+  status: BookingStatus;
+  /** ISO 8601 date-time. */
+  bookedAt: string;
+}

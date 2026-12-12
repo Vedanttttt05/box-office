@@ -6,6 +6,9 @@ import { ApiError } from "./client";
  */
 const MESSAGES: Record<string, string> = {
   INVALID_CREDENTIALS: "That email and password don’t match an account. Check them and try again.",
+  NOT_ENOUGH_SEATS: "Not enough seats are left for that many tickets. Check how many are left and try again.",
+  EVENT_ALREADY_STARTED: "This event has already started, so tickets can’t be booked.",
+  EVENT_NOT_FOUND: "This event is no longer on sale.",
   INTERNAL_ERROR: "The server couldn’t complete that request. Try again in a moment.",
   NETWORK_ERROR: "Can’t reach the server. Check your connection and try again.",
 };

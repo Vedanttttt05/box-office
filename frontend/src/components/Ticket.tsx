@@ -8,6 +8,8 @@ interface TicketProps {
   /** How many people it admits. */
   tickets: number;
   total: number;
+  /** The booking it was printed for, shown where the event's code goes. */
+  reference?: string;
   /** Stamped across the ticket, e.g. "Sold out"; its printing fades behind. */
   stamp?: string;
   /** Set while the numbers follow someone's choices, so each change lands visibly. */
@@ -19,7 +21,7 @@ interface TicketProps {
  * The app's signature: a ticket printed on its category's stock, with a stub
  * that tears off along a perforation, showing who it admits and what it cost.
  */
-export function Ticket({ event, tickets, total, stamp, live = false, className = "" }: TicketProps) {
+export function Ticket({ event, tickets, total, reference, stamp, live = false, className = "" }: TicketProps) {
   const when = dateParts(event.startsAt);
   const changing = live ? "animate-pop-in" : "";
 
@@ -32,7 +34,13 @@ export function Ticket({ event, tickets, total, stamp, live = false, className =
               <TicketGlyph className="h-3.5 w-auto" perforation="stroke-paper" />
               Box Office
             </span>
-            <span className="tabular-nums">{event.code}</span>
+            {reference ? (
+              <span className="tabular-nums">
+                <span className="font-normal text-ink/75">Booking</span> {reference}
+              </span>
+            ) : (
+              <span className="tabular-nums">{event.code}</span>
+            )}
           </div>
           <p className="type-poster mt-8 text-3xl text-balance break-words">{event.name}</p>
           <dl className="mt-6 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">

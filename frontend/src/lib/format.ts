@@ -65,6 +65,11 @@ export function dateParts(iso: string): DateParts {
   };
 }
 
+/** The short reference a booking is known by, from its id: B7C1D2E3. */
+export function bookingReference(id: string): string {
+  return id.replace(/-/g, "").slice(0, 8).toUpperCase();
+}
+
 /** At or below this many seats, the count is shown as urgent. */
 export const FEW_SEATS = 10;
 
