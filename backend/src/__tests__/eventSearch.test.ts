@@ -137,4 +137,65 @@ describe("GET /api/events/search", () => {
       expect(codesOf(res)).toEqual(["ROCK_GIG"]);
     });
   });
+
+  describe("date range filter", () => {
+    /** ISO 8601 date-time the given number of days from now. */
+    const daysFromNow = (days: number) => new Date(Date.now() + days * DAY_MS).toISOString();
+
+    let inFiveDays: Awaited<ReturnType<typeof insertEvent>>;
+
+    beforeEach(async () => {
+      await insertEvent({ code: "DAY_1", startsInDays: 1 });
+      inFiveDays = await insertEvent({ code: "DAY_5", startsInDays: 5 });
+      await insertEvent({ code: "DAY_10", startsInDays: 10 });
+      await insertEvent({ code: "PAST", startsInDays: -2 });
+    });
+
+    it("returns only events starting between from and to", async () => {
+      const res = await search({ from: daysFromNow(3), to: daysFromNow(7) });
+
+      expect(res.status).toBe(200);
+      expect(codesOf(res)).toEqual(["DAY_5"]);
+    });
+
+    it("with only from returns events starting on or after it", async () => {
+      const res = await search({ from: daysFromNow(3) });
+
+      expect(res.status).toBe(200);
+      expect(codesOf(res)).toEqual(["DAY_5", "DAY_10"]);
+    });
+
+    it("with only to returns events starting on or before it", async () => {
+      const res = await search({ to: daysFromNow(7) });
+
+      expect(res.status).toBe(200);
+      expect(codesOf(res)).toEqual(["DAY_1", "DAY_5"]);
+    });
+
+    it("includes an event starting exactly at from or exactly at to", async () => {
+      const exactly = inFiveDays.startsAt.toISOString();
+
+      const res = await search({ from: exactly, to: exactly });
+
+      expect(res.status).toBe(200);
+      expect(codesOf(res)).toEqual(["DAY_5"]);
+    });
+
+    it("treats a to with no time (YYYY-MM-DD) as the end of that day in UTC", async () => {
+      // DAY_5 starts some time on this date, after midnight.
+      const dayOfFive = inFiveDays.startsAt.toISOString().slice(0, 10);
+
+      const res = await search({ to: dayOfFive });
+
+      expect(res.status).toBe(200);
+      expect(codesOf(res)).toEqual(["DAY_1", "DAY_5"]);
+    });
+
+    it("still hides past events when from is in the past", async () => {
+      const res = await search({ from: daysFromNow(-7), to: daysFromNow(2) });
+
+      expect(res.status).toBe(200);
+      expect(codesOf(res)).toEqual(["DAY_1"]);
+    });
+  });
 });
