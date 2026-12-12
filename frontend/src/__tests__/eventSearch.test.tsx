@@ -92,3 +92,49 @@ describe("searching what’s on", () => {
     expect(screen.getByRole("searchbox", { name: "Search events by name" })).toHaveFocus();
   });
 });
+
+describe("filtering what’s on by category", () => {
+  it("shows only the chosen category", async () => {
+    results = [summit];
+    const { user } = renderApp("/events");
+    await screen.findByText("2 events");
+
+    await user.click(screen.getByRole("radio", { name: "Conferences" }));
+
+    await waitFor(() => expect(listedNames()).toEqual(["Product Summit"]));
+    expect(screen.getByRole("radio", { name: "Conferences" })).toBeChecked();
+    expect(searches.at(-1)).toEqual({ category: "CONFERENCE" });
+    expect(window.location.search).toBe("?category=CONFERENCE");
+  });
+
+  it("offers every category, with All chosen at first", async () => {
+    renderApp("/events");
+    await screen.findByText("2 events");
+
+    const radios = within(screen.getByRole("radiogroup", { name: "Category" })).getAllByRole("radio");
+    const names = ["All", "Concerts", "Conferences", "Sports", "Theatre"];
+    expect(radios).toHaveLength(names.length);
+    radios.forEach((radio, index) => expect(radio).toHaveAccessibleName(names[index]));
+    expect(radios[0]).toBeChecked();
+  });
+
+  it("goes back to every category with All", async () => {
+    results = [summit];
+    const { user } = renderApp("/events?category=CONFERENCE");
+    await waitFor(() => expect(listedNames()).toEqual(["Product Summit"]));
+
+    await user.click(screen.getByRole("radio", { name: "All" }));
+
+    await waitFor(() => expect(listedNames()).toEqual(["Neon Harbour Live", "Product Summit"]));
+    expect(window.location.search).toBe("");
+  });
+
+  it("combines the category with a search", async () => {
+    results = [summit];
+
+    renderApp("/events?name=summit&category=CONFERENCE");
+
+    await waitFor(() => expect(listedNames()).toEqual(["Product Summit"]));
+    expect(searches).toEqual([{ name: "summit", category: "CONFERENCE" }]);
+  });
+});
