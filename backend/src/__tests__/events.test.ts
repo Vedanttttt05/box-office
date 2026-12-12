@@ -212,3 +212,65 @@ describe("POST /api/events", () => {
     });
   });
 });
+
+describe("GET /api/events", () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  /**
+   * Inserts an event straight into the database, bypassing the API's
+   * validation, so tests can also create events that start in the past.
+   */
+  const insertEvent = (code: string, startsInDays: number) =>
+    prisma.event.create({
+      data: {
+        code,
+        name: `Event ${code}`,
+        venue: "Main Hall",
+        category: "SPORTS",
+        startsAt: new Date(Date.now() + startsInDays * DAY_MS),
+        price: 250,
+        seatsAvailable: 50,
+      },
+    });
+
+  const listAs = (role: "USER" | "ADMIN") =>
+    request(app).get("/api/events").set("Authorization", `Bearer ${tokenFor(role)}`);
+
+  it("returns upcoming events to a signed-in user, earliest first", async () => {
+    // Inserted out of date order, so the response order must come from sorting.
+    await insertEvent("LATER", 30);
+    await insertEvent("SOONEST", 1);
+    await insertEvent("MIDDLE", 10);
+
+    const res = await listAs("USER");
+
+    expect(res.status).toBe(200);
+    expect(res.body.map((event: { code: string }) => event.code)).toEqual(["SOONEST", "MIDDLE", "LATER"]);
+  });
+
+  it("returns each event in the same shape POST /api/events does", async () => {
+    const stored = await insertEvent("SOONEST", 1);
+
+    const res = await listAs("USER");
+
+    expect(res.body).toEqual([
+      {
+        id: stored.id,
+        code: "SOONEST",
+        name: "Event SOONEST",
+        venue: "Main Hall",
+        category: "SPORTS",
+        startsAt: stored.startsAt.toISOString(),
+        price: 250,
+        seatsAvailable: 50,
+      },
+    ]);
+  });
+
+  it("returns an empty list when there are no events", async () => {
+    const res = await listAs("USER");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([]);
+  });
+});
