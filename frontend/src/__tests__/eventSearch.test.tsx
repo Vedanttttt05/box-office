@@ -61,6 +61,19 @@ describe("searching what’s on", () => {
     expect(searches.at(-1)).toEqual({ venue: "riverside" });
   });
 
+  it("keeps what’s typed after a pause, spaces included", async () => {
+    const { user } = renderApp("/events");
+    await screen.findByText("2 events");
+    const search = screen.getByRole("searchbox", { name: "Search events by name" });
+
+    await user.type(search, "neon ");
+    await waitFor(() => expect(searches.at(-1)).toEqual({ name: "neon" }));
+    await user.type(search, "harbour");
+
+    expect(search).toHaveValue("neon harbour");
+    await waitFor(() => expect(searches.at(-1)).toEqual({ name: "neon harbour" }));
+  });
+
   it("opens with the search in the address", async () => {
     results = [summit];
 
