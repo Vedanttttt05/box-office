@@ -149,4 +149,37 @@ describe("POST /api/events/:id/book", () => {
       expect((await prisma.event.findUnique({ where: { id: event.id } }))!.seatsAvailable).toBe(50);
     });
   });
+
+  describe("when the event does not exist", () => {
+    it.each([
+      ["no event has that id", "6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f"],
+      ["the id is not a valid UUID", "not-a-uuid"],
+    ])("answers 404 when %s and books nothing", async (_case, id) => {
+      const alice = await insertUser();
+
+      const res = await bookAs(alice, id, { tickets: 2 });
+
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual({ error: { code: "EVENT_NOT_FOUND", message: "Event not found" } });
+      expect(await prisma.booking.count()).toBe(0);
+    });
+  });
+
+  describe("access control", () => {
+    it.each([
+      ["no token is sent", undefined, { code: "AUTH_REQUIRED", message: "Authentication required" }],
+      ["the token is invalid", "not-a-real-token", { code: "INVALID_TOKEN", message: "Invalid or expired token" }],
+    ])("answers 401 when %s and books nothing", async (_case, token, error) => {
+      const event = await insertEvent({ code: "ROCK-2027" });
+
+      const req = request(app).post(`/api/events/${event.id}/book`).send({ tickets: 2 });
+      if (token) req.set("Authorization", `Bearer ${token}`);
+      const res = await req;
+
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual({ error });
+      expect(await prisma.booking.count()).toBe(0);
+      expect((await prisma.event.findUnique({ where: { id: event.id } }))!.seatsAvailable).toBe(50);
+    });
+  });
 });
