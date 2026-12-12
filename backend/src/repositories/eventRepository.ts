@@ -38,6 +38,11 @@ const containsText = (text: string | undefined) =>
 
 /** Persistence access for events. The only event module that talks to Prisma. */
 export const eventRepository = {
+  /** The event with that id, or null when there is none. */
+  findById(id: string): Promise<Event | null> {
+    return prisma.event.findUnique({ where: { id } });
+  },
+
   /** Events starting strictly after the given moment, earliest first. */
   findUpcoming(after: Date): Promise<Event[]> {
     return prisma.event.findMany({
