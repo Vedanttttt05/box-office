@@ -104,14 +104,19 @@ export const bookingService = {
   },
 
   /**
-   * Cancels one of the user's own bookings; its seats go back to the event.
+   * Cancels one of the user's own bookings while its event has not started;
+   * its seats go back to the event.
    * @throws BookingNotFoundError when no booking has that id, or it is another user's:
    *   both are reported alike so other users' booking ids are never confirmed.
+   * @throws EventAlreadyStartedError when the event's start time is now or past.
    */
   async cancel(userId: string, bookingId: string): Promise<PublicBooking> {
     const existing = await bookingRepository.findById(bookingId);
     if (!existing || existing.userId !== userId) {
       throw new BookingNotFoundError();
+    }
+    if (existing.event.startsAt <= new Date()) {
+      throw new EventAlreadyStartedError();
     }
     const booking = await bookingRepository.cancel(bookingId);
     return toPublicBooking(booking);
