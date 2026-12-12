@@ -90,4 +90,44 @@ describe("POST /api/events/:id/book", () => {
       expect((await prisma.event.findUnique({ where: { id: event.id } }))!.seatsAvailable).toBe(50);
     });
   });
+
+  describe("seat availability", () => {
+    const NOT_ENOUGH_SEATS = { error: { code: "NOT_ENOUGH_SEATS", message: "Not enough seats available" } };
+
+    it.each([
+      ["one more than the seats left", 4],
+      ["far more than the database can count (3,000,000,000)", 3_000_000_000],
+    ])("answers 409 when the tickets are %s and books nothing", async (_case, tickets) => {
+      const alice = await insertUser();
+      const event = await insertEvent({ code: "ROCK-2027", seatsAvailable: 3 });
+
+      const res = await bookAs(alice, event.id, { tickets });
+
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual(NOT_ENOUGH_SEATS);
+      expect(await prisma.booking.count()).toBe(0);
+      expect((await prisma.event.findUnique({ where: { id: event.id } }))!.seatsAvailable).toBe(3);
+    });
+
+    it("lets a user book exactly the seats left, leaving 0", async () => {
+      const alice = await insertUser();
+      const event = await insertEvent({ code: "ROCK-2027", seatsAvailable: 3 });
+
+      const res = await bookAs(alice, event.id, { tickets: 3 });
+
+      expect(res.status).toBe(201);
+      expect((await prisma.event.findUnique({ where: { id: event.id } }))!.seatsAvailable).toBe(0);
+    });
+
+    it("answers 409 when the event is sold out", async () => {
+      const alice = await insertUser();
+      const event = await insertEvent({ code: "ROCK-2027", seatsAvailable: 0 });
+
+      const res = await bookAs(alice, event.id, { tickets: 1 });
+
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual(NOT_ENOUGH_SEATS);
+      expect(await prisma.booking.count()).toBe(0);
+    });
+  });
 });

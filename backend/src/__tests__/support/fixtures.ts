@@ -22,6 +22,7 @@ export interface EventFixture {
   /** Negative for events that have already started. Defaults to 1 (tomorrow). */
   startsInDays?: number;
   price?: number;
+  seatsAvailable?: number;
 }
 
 /**
