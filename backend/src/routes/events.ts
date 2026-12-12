@@ -8,7 +8,7 @@ import { createEventSchema } from "../validation/eventSchemas";
 /** Event endpoints, mounted at /api/events. */
 const router = Router();
 
-router.get("/", eventController.list);
+router.get("/", requireAuth, eventController.list);
 router.post("/", requireAuth, requireRole("ADMIN"), validateBody(createEventSchema), eventController.create);
 
 export default router;
