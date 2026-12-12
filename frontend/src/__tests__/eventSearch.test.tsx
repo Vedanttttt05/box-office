@@ -194,6 +194,11 @@ describe("filtering what’s on by dates and price", () => {
       "Choose a highest price at or above the lowest.",
     );
     await waitFor(() => expect(window.location.search).toBe("?minPrice=2000"));
+    // Still on screen, explained, once the lowest price has applied.
+    expect(screen.getByLabelText("Highest price")).toHaveValue("500");
+    expect(screen.getByLabelText("Highest price")).toHaveAccessibleDescription(
+      "Choose a highest price at or above the lowest.",
+    );
   });
 
   it("opens with the dates and prices in the address", async () => {
