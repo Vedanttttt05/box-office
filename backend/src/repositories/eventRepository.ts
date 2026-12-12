@@ -1,7 +1,7 @@
 import { prisma } from "../lib/prisma";
 import type { Event, EventCategory } from "../generated/prisma/client";
-import { EventCodeTakenError } from "../errors/eventErrors";
-import { isUniqueViolation } from "../lib/prismaErrors";
+import { EventCodeTakenError, EventNotFoundError } from "../errors/eventErrors";
+import { isRecordNotFound, isUniqueViolation } from "../lib/prismaErrors";
 
 /** Data needed to persist a new event. */
 export interface NewEvent {
@@ -77,8 +77,18 @@ export const eventRepository = {
     }
   },
 
-  /** Replaces every detail of the event with the given id. */
-  update(id: string, data: NewEvent): Promise<Event> {
-    return prisma.event.update({ where: { id }, data });
+  /**
+   * Replaces every detail of the event with the given id.
+   * @throws EventNotFoundError when no event has that id.
+   */
+  async update(id: string, data: NewEvent): Promise<Event> {
+    try {
+      return await prisma.event.update({ where: { id }, data });
+    } catch (err) {
+      if (isRecordNotFound(err)) {
+        throw new EventNotFoundError();
+      }
+      throw err;
+    }
   },
 };
