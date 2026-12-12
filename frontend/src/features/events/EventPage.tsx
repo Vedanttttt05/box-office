@@ -6,13 +6,13 @@ import { CategoryTag } from "../../components/CategoryTag";
 import { EmptyState } from "../../components/EmptyState";
 import { LoadError } from "../../components/LoadError";
 import { SeatsLeft } from "../../components/SeatsLeft";
-import { Ticket } from "../../components/Ticket";
 import { dateParts, formatLongDate, formatPrice } from "../../lib/format";
+import { BookingPanel } from "../booking/BookingPanel";
 import { EventPageSkeleton } from "./EventPageSkeleton";
 import { listSearchFrom } from "./navigation";
 import { useEvent } from "./queries";
 
-/** An event's page: everything about it, beside a ticket for it. */
+/** An event's page: everything about it, beside the tickets to book for it. */
 export function EventPage() {
   const { eventId = "" } = useParams();
   const location = useLocation();
@@ -92,9 +92,10 @@ function EventDetails({ event }: { event: Event }) {
         </section>
       </div>
 
-      {/* A preview of what's listed beside it, so assistive technology skips it. */}
-      <aside aria-hidden="true" className="lg:col-span-5">
-        <Ticket event={event} tickets={1} total={event.price} className="mx-auto max-w-md lg:sticky lg:top-24" />
+      <aside className="lg:col-span-5">
+        <div className="mx-auto max-w-md lg:sticky lg:top-24">
+          <BookingPanel event={event} />
+        </div>
       </aside>
     </article>
   );
