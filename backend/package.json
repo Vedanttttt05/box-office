@@ -12,7 +12,7 @@
     "db:down": "docker compose -f ../docker-compose.yml down",
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
-    "db:test:migrate": "dotenv -e .env.test -o -- prisma migrate deploy",
+    "db:test:migrate": "dotenv-cli -e .env.test -o -- prisma migrate deploy",
     "pretest": "npm run db:test:migrate",
     "test": "jest --runInBand",
     "test:coverage": "npm run db:test:migrate && jest --runInBand --coverage"

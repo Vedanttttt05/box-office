@@ -50,7 +50,7 @@ jobs:
 
       # The Prisma client is generated into src/generated/prisma, which is not committed.
       - name: Generate Prisma client
-        run: npx dotenv -e .env.test -- prisma generate
+        run: npx dotenv-cli -e .env.test -- prisma generate
 
       - name: Type-check
         run: npm run typecheck
