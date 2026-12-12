@@ -7,6 +7,9 @@ const BAD_START = "Start time must be a valid ISO 8601 date-time";
 const BAD_PRICE = "Price must be a number of 0 or more";
 const BAD_SEATS = "Seats available must be a whole number of at least 1";
 
+/** The largest value a DECIMAL(10, 2) column can hold. */
+const MAX_PRICE = 99_999_999.99;
+
 /** A string that must still have content once surrounding whitespace is trimmed. */
 const requiredText = (message: string) => z.string({ error: message }).trim().min(1, message);
 
@@ -27,6 +30,7 @@ export const createEventSchema = z.object({
   price: z
     .number({ error: BAD_PRICE })
     .min(0, BAD_PRICE)
+    .max(MAX_PRICE, `Price must not exceed ${MAX_PRICE}`)
     .multipleOf(0.01, "Price must have at most 2 decimal places"),
   seatsAvailable: z.int({ error: BAD_SEATS }).min(1, BAD_SEATS),
 });
