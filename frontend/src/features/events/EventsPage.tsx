@@ -1,12 +1,62 @@
+import { useCallback, useEffect, useRef, type RefObject } from "react";
+import { useSearchParams } from "react-router";
+import { Button } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
 import { LoadError } from "../../components/LoadError";
 import { EventListSkeleton } from "./EventListSkeleton";
 import { EventRow } from "./EventRow";
-import { useUpcomingEvents } from "./queries";
+import { filtersFrom, type EventFilters } from "./filters";
+import { useEventList } from "./queries";
+import { SearchField } from "./SearchField";
 
-/** What's on: the upcoming events, earliest first. */
+/** Focuses `target` when "/" is pressed anywhere except while typing in a field. */
+function useSlashToFocus(target: RefObject<HTMLInputElement | null>) {
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+      if ((event.target as HTMLElement | null)?.closest("input, textarea, select, [contenteditable='true']")) {
+        return;
+      }
+      event.preventDefault();
+      target.current?.focus();
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [target]);
+}
+
+/** What's on: the upcoming events, earliest first, narrowed by the filters in the address. */
 export function EventsPage() {
-  const events = useUpcomingEvents();
+  const [params, setParams] = useSearchParams();
+  const filters = filtersFrom(params);
+  const filtered = Object.keys(filters).length > 0;
+  const events = useEventList(filters);
+
+  const searchRef = useRef<HTMLInputElement>(null);
+  useSlashToFocus(searchRef);
+
+  // Typing replaces the history entry, so Back leaves the page instead of undoing keystrokes.
+  const setFilter = useCallback(
+    (key: keyof EventFilters, value: string) =>
+      setParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          if (value) {
+            next.set(key, value);
+          } else {
+            next.delete(key);
+          }
+          return next;
+        },
+        { replace: true },
+      ),
+    [setParams],
+  );
+  const searchName = useCallback((value: string) => setFilter("name", value), [setFilter]);
+  const searchVenue = useCallback((value: string) => setFilter("venue", value), [setFilter]);
+  const clearFilters = () => setParams(new URLSearchParams());
 
   return (
     <div className="mx-auto max-w-300 px-6 py-10 sm:py-14">
@@ -19,7 +69,26 @@ export function EventsPage() {
         )}
       </div>
 
-      <div className="mt-8 sm:mt-10">
+      <div role="search" className="mt-8 grid gap-3 sm:mt-10 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <SearchField
+          label="Search events by name"
+          placeholder="Search events"
+          icon="search"
+          value={filters.name ?? ""}
+          onSearch={searchName}
+          shortcut="/"
+          inputRef={searchRef}
+        />
+        <SearchField
+          label="Venue"
+          placeholder="Any venue"
+          icon="venue"
+          value={filters.venue ?? ""}
+          onSearch={searchVenue}
+        />
+      </div>
+
+      <div className="mt-8">
         {events.isPending ? (
           <EventListSkeleton />
         ) : events.isError ? (
@@ -30,9 +99,26 @@ export function EventsPage() {
             retrying={events.isFetching}
           />
         ) : events.data.length === 0 ? (
-          <EmptyState title="Nothing on sale yet">New events appear here as soon as they’re announced.</EmptyState>
+          filtered ? (
+            <EmptyState
+              title="No events match your search"
+              action={
+                <Button variant="secondary" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              }
+            >
+              Try another name or venue, or clear the filters to see everything that’s on.
+            </EmptyState>
+          ) : (
+            <EmptyState title="Nothing on sale yet">New events appear here as soon as they’re announced.</EmptyState>
+          )
         ) : (
-          <ul aria-label="Upcoming events" className="border-t border-rule">
+          <ul
+            aria-label="Upcoming events"
+            aria-busy={events.isPlaceholderData}
+            className={`border-t border-rule transition-opacity duration-200 ${events.isPlaceholderData ? "opacity-55" : ""}`}
+          >
             {events.data.map((event) => (
               <EventRow key={event.id} event={event} />
             ))}
