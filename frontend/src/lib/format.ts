@@ -20,12 +20,29 @@ const dayFormat = new Intl.DateTimeFormat(LOCALE, { day: "numeric" });
 const monthFormat = new Intl.DateTimeFormat(LOCALE, { month: "short" });
 const yearFormat = new Intl.DateTimeFormat(LOCALE, { year: "numeric" });
 const timeFormat = new Intl.DateTimeFormat(LOCALE, { hour: "numeric", minute: "2-digit", hour12: true });
+const longDateFormat = new Intl.DateTimeFormat(LOCALE, {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+
+/** Reads the parts of a formatted date, so they can be joined without the locale's punctuation. */
+function partsOf(format: Intl.DateTimeFormat, date: Date) {
+  const parts = format.formatToParts(date);
+  return (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
+}
 
 /** "2:00 pm", built from parts so the space before am/pm is an ordinary one. */
 export function formatTime(date: Date): string {
-  const parts = timeFormat.formatToParts(date);
-  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
+  const part = partsOf(timeFormat, date);
   return `${part("hour")}:${part("minute")} ${part("dayPeriod").toLowerCase()}`;
+}
+
+/** "Sunday 14 March 2027", in the viewer's time zone. */
+export function formatLongDate(iso: string): string {
+  const part = partsOf(longDateFormat, new Date(iso));
+  return `${part("weekday")} ${part("day")} ${part("month")} ${part("year")}`;
 }
 
 export interface DateParts {

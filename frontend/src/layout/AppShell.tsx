@@ -1,4 +1,5 @@
-import { Link, NavLink, Outlet } from "react-router";
+import { useEffect } from "react";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { useAuth } from "../auth/AuthContext";
 import { Wordmark } from "../components/Wordmark";
 import { AccountMenu } from "./AccountMenu";
@@ -13,6 +14,12 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
 /** The frame around every signed-in screen: a header with navigation and the account menu. */
 export function AppShell() {
   const { user } = useAuth();
+  const { pathname } = useLocation();
+
+  // A new page starts at its top, wherever the last one was scrolled to.
+  useEffect(() => {
+    document.documentElement.scrollTop = 0;
+  }, [pathname]);
 
   return (
     <div className="min-h-dvh">

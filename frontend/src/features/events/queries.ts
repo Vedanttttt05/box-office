@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Event } from "../../api/types";
 import { useApi } from "../../api/useApi";
 import { searchQueryOf, type EventFilters } from "./filters";
@@ -30,5 +30,27 @@ export function useEventList(filters: EventFilters) {
     queryKey: query ? eventKeys.search(query) : eventKeys.upcoming(),
     queryFn: () => request<Event[]>(query ? `/api/events/search?${query}` : "/api/events"),
     placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * One upcoming event, found in GET /api/events since the API has no
+ * single-event endpoint; null when it isn't listed, e.g. once it has started.
+ * An event already in any cached list shows straight away while that loads.
+ */
+export function useEvent(id: string) {
+  const request = useApi();
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryKey: eventKeys.upcoming(),
+    queryFn: () => request<Event[]>("/api/events"),
+    select: (events) => events.find((event) => event.id === id) ?? null,
+    placeholderData: () => {
+      const cached = queryClient
+        .getQueriesData<Event[]>({ queryKey: eventKeys.all })
+        .flatMap(([, events]) => events ?? [])
+        .find((event) => event.id === id);
+      return cached ? [cached] : undefined;
+    },
   });
 }

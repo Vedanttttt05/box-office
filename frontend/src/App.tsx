@@ -6,6 +6,7 @@ import { RequireAuth } from "./auth/RequireAuth";
 import { SignedOutOnly } from "./auth/SignedOutOnly";
 import { RegisterPage } from "./features/auth/RegisterPage";
 import { SignInPage } from "./features/auth/SignInPage";
+import { EventPage } from "./features/events/EventPage";
 import { EventsPage } from "./features/events/EventsPage";
 import { AppShell } from "./layout/AppShell";
 import { createQueryClient } from "./lib/queryClient";
@@ -26,6 +27,7 @@ export default function App() {
             <Route element={<RequireAuth />}>
               <Route element={<AppShell />}>
                 <Route path="/events" element={<EventsPage />} />
+                <Route path="/events/:eventId" element={<EventPage />} />
               </Route>
             </Route>
           </Routes>

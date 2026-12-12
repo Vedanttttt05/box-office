@@ -1,14 +1,16 @@
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import type { Event } from "../../api/types";
 import { CategoryTag } from "../../components/CategoryTag";
 import { SeatsLeft } from "../../components/SeatsLeft";
 import { dateParts, formatPrice } from "../../lib/format";
+import { eventPath, type EventPageState } from "./navigation";
 
 /**
  * One event in a "What's on" listing. The whole row opens the event: its name
  * is the link, stretched over the row, so the row has exactly one link.
  */
 export function EventRow({ event }: { event: Event }) {
+  const location = useLocation();
   const when = dateParts(event.startsAt);
   const soldOut = event.seatsAvailable === 0;
 
@@ -28,7 +30,8 @@ export function EventRow({ event }: { event: Event }) {
       <div className="min-w-0">
         <h2 className="type-poster text-xl sm:text-2xl">
           <Link
-            to={`/events/${event.id}`}
+            to={eventPath(event.id)}
+            state={{ listSearch: location.search } satisfies EventPageState}
             className="outline-none after:absolute after:inset-0 after:rounded-[4px] focus-visible:after:outline-2 focus-visible:after:outline-offset-4 focus-visible:after:outline-ink"
           >
             {event.name}

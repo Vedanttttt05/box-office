@@ -84,6 +84,20 @@
   letter-spacing: -0.01em;
 }
 
+/*
+ * A ticket's outline: half-circle notches on both edges where the stub tears
+ * off. The stub is var(--ticket-stub) tall, so the tear line sits that far
+ * from the bottom however tall the ticket grows.
+ */
+@utility ticket-notches {
+  --ticket-stub: 6rem;
+  --ticket-notch: 0.75rem;
+  --ticket-tear: calc(100% - var(--ticket-stub));
+  mask:
+    radial-gradient(circle var(--ticket-notch) at 0 var(--ticket-tear), #0000 98%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle var(--ticket-notch) at 100% var(--ticket-tear), #0000 98%, #000) right / 51% 100% no-repeat;
+}
+
 @layer base {
   html {
     color-scheme: light;
