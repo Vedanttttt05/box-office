@@ -96,6 +96,91 @@ describe("PUT /api/events/:id", () => {
       expect(res.status).toBe(200);
       expect(res.body).toEqual({ id: target.id, ...changes, code: "MY-CODE" });
     });
+
+    it("rejects another event's code in a different letter case with 409", async () => {
+      const target = await insertEvent({ code: "MY-CODE" });
+      const other = await insertEvent({ code: "OTHER-CODE" });
+
+      const res = await updateAs("ADMIN", target.id, { code: "other-code" });
+
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual(CODE_TAKEN);
+      expect(await prisma.event.findUnique({ where: { id: target.id } })).toEqual(target);
+      expect(await prisma.event.findUnique({ where: { id: other.id } })).toEqual(other);
+    });
+
+    it("treats its own code in a different letter case as the same code", async () => {
+      const target = await insertEvent({ code: "MY-CODE" });
+
+      const res = await updateAs("ADMIN", target.id, { code: "my-code" });
+
+      expect(res.status).toBe(200);
+      expect(res.body.code).toBe("MY-CODE");
+      expect((await prisma.event.findUnique({ where: { id: target.id } }))!.code).toBe("MY-CODE");
+    });
+  });
+
+  describe("partial updates and validation", () => {
+    it("changes only the fields sent and keeps the rest", async () => {
+      const existing = await insertEvent({ code: "ROCK-2027", price: 250 });
+
+      const res = await updateAs("ADMIN", existing.id, { price: 999.5 });
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        id: existing.id,
+        code: "ROCK-2027",
+        name: "Event ROCK-2027",
+        venue: "Main Hall",
+        category: "SPORTS",
+        startsAt: existing.startsAt.toISOString(),
+        price: 999.5,
+        seatsAvailable: 50,
+      });
+
+      const stored = await prisma.event.findUnique({ where: { id: existing.id } });
+      const { price: _oldPrice, updatedAt: _oldUpdatedAt, ...unchanged } = existing;
+      expect(stored).toMatchObject(unchanged);
+      expect(stored!.price.toNumber()).toBe(999.5);
+    });
+
+    it.each([
+      ["the venue is blank", { venue: "   " }, "Venue is required"],
+      [
+        "the category is not a known one",
+        { category: "COMEDY" },
+        "Category must be one of CONCERT, CONFERENCE, SPORTS, THEATRE",
+      ],
+      ["the start time is in the past", { startsAt: "2020-01-01T19:00:00.000Z" }, "Start time must be in the future"],
+      ["the price is negative", { price: -1 }, "Price must be a number of 0 or more"],
+      [
+        "the seats are not a whole number",
+        { seatsAvailable: 10.5 },
+        "Seats available must be a whole number of at least 1",
+      ],
+      ["the body is an empty object", {}, "At least one field must be provided"],
+    ])("rejects with 400 when %s and leaves the event unchanged", async (_case, body, message) => {
+      const existing = await insertEvent({ code: "ROCK-2027" });
+
+      const res = await updateAs("ADMIN", existing.id, body);
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: { code: "VALIDATION_ERROR", message } });
+      expect(await prisma.event.findUnique({ where: { id: existing.id } })).toEqual(existing);
+    });
+
+    it("rejects a request with no body at all with 400", async () => {
+      const existing = await insertEvent({ code: "ROCK-2027" });
+
+      const res = await request(app)
+        .put(`/api/events/${existing.id}`)
+        .set("Authorization", `Bearer ${tokenFor("ADMIN")}`);
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({
+        error: { code: "VALIDATION_ERROR", message: "At least one field must be provided" },
+      });
+    });
   });
 
   describe("access control", () => {
