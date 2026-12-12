@@ -130,4 +130,23 @@ describe("POST /api/events/:id/book", () => {
       expect(await prisma.booking.count()).toBe(0);
     });
   });
+
+  describe("when the event has already started", () => {
+    it.each([
+      ["an hour ago", -1 / 24],
+      ["yesterday", -1],
+    ])("answers 409 when it started %s and books nothing", async (_case, startsInDays) => {
+      const alice = await insertUser();
+      const event = await insertEvent({ code: "ROCK-2027", startsInDays });
+
+      const res = await bookAs(alice, event.id, { tickets: 2 });
+
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual({
+        error: { code: "EVENT_ALREADY_STARTED", message: "Event has already started" },
+      });
+      expect(await prisma.booking.count()).toBe(0);
+      expect((await prisma.event.findUnique({ where: { id: event.id } }))!.seatsAvailable).toBe(50);
+    });
+  });
 });
