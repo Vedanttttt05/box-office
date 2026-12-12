@@ -13,6 +13,6 @@ router.get("/", requireAuth, eventController.list);
 router.get("/search", requireAuth, validateQuery(searchEventsSchema), eventController.search);
 router.post("/", requireAuth, requireRole("ADMIN"), validateBody(createEventSchema), eventController.create);
 router.put("/:id", requireAuth, requireRole("ADMIN"), validateBody(updateEventSchema), eventController.update);
-router.delete("/:id", eventController.delete);
+router.delete("/:id", requireAuth, requireRole("ADMIN"), eventController.delete);
 
 export default router;
