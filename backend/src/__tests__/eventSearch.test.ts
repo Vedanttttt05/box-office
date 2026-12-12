@@ -10,6 +10,9 @@ const tokenFor = (role: "USER" | "ADMIN") =>
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** ISO 8601 date-time the given number of days from now. */
+const daysFromNow = (days: number) => new Date(Date.now() + days * DAY_MS).toISOString();
+
 interface EventFixture {
   code: string;
   name?: string;
@@ -139,9 +142,6 @@ describe("GET /api/events/search", () => {
   });
 
   describe("date range filter", () => {
-    /** ISO 8601 date-time the given number of days from now. */
-    const daysFromNow = (days: number) => new Date(Date.now() + days * DAY_MS).toISOString();
-
     let inFiveDays: Awaited<ReturnType<typeof insertEvent>>;
 
     beforeEach(async () => {
@@ -196,6 +196,66 @@ describe("GET /api/events/search", () => {
 
       expect(res.status).toBe(200);
       expect(codesOf(res)).toEqual(["DAY_1"]);
+    });
+  });
+
+  describe("price range filter", () => {
+    beforeEach(async () => {
+      await insertEvent({ code: "FREE", price: 0, startsInDays: 1 });
+      await insertEvent({ code: "CHEAP", price: 100, startsInDays: 2 });
+      await insertEvent({ code: "MID", price: 250, startsInDays: 3 });
+      await insertEvent({ code: "PRICEY", price: 500, startsInDays: 4 });
+      await insertEvent({ code: "PAST_CHEAP", price: 100, startsInDays: -1 });
+    });
+
+    it("returns only events priced between minPrice and maxPrice, both inclusive", async () => {
+      const res = await search({ minPrice: "100", maxPrice: "250" });
+
+      expect(res.status).toBe(200);
+      expect(codesOf(res)).toEqual(["CHEAP", "MID"]);
+    });
+
+    it("with only minPrice returns events priced at or above it", async () => {
+      const res = await search({ minPrice: "250" });
+
+      expect(res.status).toBe(200);
+      expect(codesOf(res)).toEqual(["MID", "PRICEY"]);
+    });
+
+    it("with only maxPrice returns events priced at or below it, free ones included", async () => {
+      const res = await search({ maxPrice: "100" });
+
+      expect(res.status).toBe(200);
+      expect(codesOf(res)).toEqual(["FREE", "CHEAP"]);
+    });
+  });
+
+  describe("combining filters", () => {
+    it("returns only upcoming events that match every filter, soonest first", async () => {
+      const match = { name: "Rock Night", venue: "City Arena", category: "CONCERT" as const, startsInDays: 5, price: 250 };
+      await insertEvent({ ...match, code: "MATCH_LATE", startsInDays: 6 });
+      await insertEvent({ ...match, code: "MATCH_EARLY", name: "Rock Fest", venue: "Arena North", startsInDays: 4 });
+      // Each of these misses exactly one filter.
+      await insertEvent({ ...match, code: "WRONG_NAME", name: "Jazz Night" });
+      await insertEvent({ ...match, code: "WRONG_VENUE", venue: "Main Hall" });
+      await insertEvent({ ...match, code: "WRONG_CATEGORY", category: "THEATRE" });
+      await insertEvent({ ...match, code: "TOO_LATE", startsInDays: 20 });
+      await insertEvent({ ...match, code: "TOO_CHEAP", price: 50 });
+      await insertEvent({ ...match, code: "TOO_PRICEY", price: 900 });
+      await insertEvent({ ...match, code: "ALREADY_STARTED", startsInDays: -1 });
+
+      const res = await search({
+        name: "rock",
+        venue: "arena",
+        category: "CONCERT",
+        from: daysFromNow(-3),
+        to: daysFromNow(10),
+        minPrice: "150",
+        maxPrice: "500",
+      });
+
+      expect(res.status).toBe(200);
+      expect(codesOf(res)).toEqual(["MATCH_EARLY", "MATCH_LATE"]);
     });
   });
 });
