@@ -76,4 +76,9 @@ export const eventRepository = {
       throw err;
     }
   },
+
+  /** Replaces every detail of the event with the given id. */
+  update(id: string, data: NewEvent): Promise<Event> {
+    return prisma.event.update({ where: { id }, data });
+  },
 };

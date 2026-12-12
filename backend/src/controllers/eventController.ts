@@ -24,4 +24,9 @@ export const eventController = {
     const event = await eventService.create(req.body as CreateEventInput);
     res.status(201).json(event);
   },
+
+  async update(req: Request, res: Response): Promise<void> {
+    const event = await eventService.update(req.params.id as string, req.body as CreateEventInput);
+    res.status(200).json(event);
+  },
 };

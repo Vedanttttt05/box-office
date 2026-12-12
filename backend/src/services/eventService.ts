@@ -44,4 +44,9 @@ export const eventService = {
     const event = await eventRepository.create(data);
     return toPublicEvent(event);
   },
+
+  async update(id: string, data: NewEvent): Promise<PublicEvent> {
+    const event = await eventRepository.update(id, data);
+    return toPublicEvent(event);
+  },
 };

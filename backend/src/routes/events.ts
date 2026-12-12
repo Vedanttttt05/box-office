@@ -12,5 +12,6 @@ const router = Router();
 router.get("/", requireAuth, eventController.list);
 router.get("/search", requireAuth, validateQuery(searchEventsSchema), eventController.search);
 router.post("/", requireAuth, requireRole("ADMIN"), validateBody(createEventSchema), eventController.create);
+router.put("/:id", eventController.update);
 
 export default router;
