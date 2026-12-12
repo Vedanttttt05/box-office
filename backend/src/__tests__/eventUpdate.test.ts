@@ -97,4 +97,27 @@ describe("PUT /api/events/:id", () => {
       expect(res.body).toEqual({ id: target.id, ...changes, code: "MY-CODE" });
     });
   });
+
+  describe("access control", () => {
+    it.each([
+      ["no token is sent", undefined, 401, { code: "AUTH_REQUIRED", message: "Authentication required" }],
+      ["the token is invalid", "not-a-real-token", 401, { code: "INVALID_TOKEN", message: "Invalid or expired token" }],
+      [
+        "the user is not an ADMIN",
+        tokenFor("USER"),
+        403,
+        { code: "FORBIDDEN", message: "You do not have permission to perform this action" },
+      ],
+    ])("rejects the update when %s and leaves the event unchanged", async (_case, token, status, error) => {
+      const existing = await insertEvent({ code: "ROCK-2027" });
+
+      const req = request(app).put(`/api/events/${existing.id}`);
+      if (token) req.set("Authorization", `Bearer ${token}`);
+      const res = await req.send(changes);
+
+      expect(res.status).toBe(status);
+      expect(res.body).toEqual({ error });
+      expect(await prisma.event.findUnique({ where: { id: existing.id } })).toEqual(existing);
+    });
+  });
 });
