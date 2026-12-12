@@ -31,3 +31,14 @@ export const authResultFor = (user: UserJson) => ({ token: fakeToken(user), user
 
 /** The body of an error response, in the one shape every API error has. */
 export const errorBody = (code: string, message: string) => ({ error: { code, message } });
+
+/** Where the app keeps the session between visits. */
+export const SESSION_KEY = "box-office.session";
+
+/**
+ * Starts the test signed in as `user`, as if they had signed in on an earlier visit.
+ * @param expiresInSeconds From now; negative for a session that has already expired.
+ */
+export function signInAs(user: UserJson, expiresInSeconds?: number): void {
+  localStorage.setItem(SESSION_KEY, JSON.stringify({ token: fakeToken(user, expiresInSeconds), user }));
+}
