@@ -98,8 +98,18 @@ export const eventRepository = {
     }
   },
 
-  /** Deletes the event with that id; the schema cascades the delete to its bookings. */
+  /**
+   * Deletes the event with that id; the schema cascades the delete to its bookings.
+   * @throws EventNotFoundError when no event has that id.
+   */
   async delete(id: string): Promise<void> {
-    await prisma.event.delete({ where: { id } });
+    try {
+      await prisma.event.delete({ where: { id } });
+    } catch (err) {
+      if (isRecordNotFound(err)) {
+        throw new EventNotFoundError();
+      }
+      throw err;
+    }
   },
 };
