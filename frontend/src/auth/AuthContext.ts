@@ -6,7 +6,9 @@ export interface AuthState {
   user: User | null;
   /** The token sent with every request that needs a signed-in user. */
   token: string | null;
-  /** Starts a session from a successful sign-in or registration. */
+  /** True when the last session ended on its own (e.g. its token expired) rather than by signing out. */
+  sessionEnded: boolean;
+  /** Starts a session from a successful sign-in or registration, and keeps it between visits. */
   signIn: (result: AuthResult) => void;
 }
 

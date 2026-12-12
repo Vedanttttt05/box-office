@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { BrowserRouter, Route, Routes } from "react-router";
 import { AuthProvider } from "./auth/AuthProvider";
+import { RequireAuth } from "./auth/RequireAuth";
+import { SignedOutOnly } from "./auth/SignedOutOnly";
 import { RegisterPage } from "./features/auth/RegisterPage";
 import { SignInPage } from "./features/auth/SignInPage";
 import { EventsPage } from "./features/events/EventsPage";
@@ -15,9 +17,13 @@ export default function App() {
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <Routes>
-            <Route path="/" element={<SignInPage />} />
-            <Route path="/register" element={<RegisterPage />} />
-            <Route path="/events" element={<EventsPage />} />
+            <Route element={<SignedOutOnly />}>
+              <Route path="/" element={<SignInPage />} />
+              <Route path="/register" element={<RegisterPage />} />
+            </Route>
+            <Route element={<RequireAuth />}>
+              <Route path="/events" element={<EventsPage />} />
+            </Route>
           </Routes>
         </AuthProvider>
       </QueryClientProvider>

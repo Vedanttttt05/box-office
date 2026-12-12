@@ -1,12 +1,13 @@
 import { useMutation } from "@tanstack/react-query";
 import type { FormEvent } from "react";
-import { useNavigate } from "react-router";
+import { useLocation } from "react-router";
 import { z } from "zod";
 import { login } from "../../api/auth";
 import { messageFor } from "../../api/errorMessages";
 import { useAuth } from "../../auth/AuthContext";
 import { Button } from "../../components/Button";
 import { FormAlert } from "../../components/FormAlert";
+import { Notice } from "../../components/Notice";
 import { PasswordField } from "../../components/PasswordField";
 import { Spinner } from "../../components/Spinner";
 import { TextField } from "../../components/TextField";
@@ -21,17 +22,12 @@ const signInSchema = z.object({
 });
 
 export function SignInPage() {
-  const { signIn } = useAuth();
-  const navigate = useNavigate();
+  const { signIn, sessionEnded } = useAuth();
+  const location = useLocation();
   const form = useFormState({ email: "", password: "" });
 
-  const signInRequest = useMutation({
-    mutationFn: login,
-    onSuccess: (result) => {
-      signIn(result);
-      navigate("/events", { replace: true });
-    },
-  });
+  // Once signed in, SignedOutOnly sends the user on to where they were going.
+  const signInRequest = useMutation({ mutationFn: login, onSuccess: signIn });
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -45,6 +41,11 @@ export function SignInPage() {
     <AuthLayout>
       <h1 className="type-poster text-3xl">Sign in</h1>
       <p className="mt-2 text-ink-soft">Use the email and password you registered with.</p>
+      {sessionEnded && (
+        <div className="mt-6">
+          <Notice>Your session has ended. Sign in again to continue.</Notice>
+        </div>
+      )}
 
       <form noValidate onSubmit={handleSubmit} className="mt-8 flex flex-col gap-5">
         {signInRequest.isError && <FormAlert>{messageFor(signInRequest.error)}</FormAlert>}
@@ -70,7 +71,9 @@ export function SignInPage() {
       </form>
 
       <p className="mt-8 text-sm text-ink-soft">
-        New to Box Office? <TextLink to="/register">Create account</TextLink>
+        New to Box Office? <TextLink to="/register" state={location.state}>
+          Create account
+        </TextLink>
       </p>
     </AuthLayout>
   );

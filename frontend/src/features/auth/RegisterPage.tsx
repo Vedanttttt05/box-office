@@ -1,6 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
 import type { FormEvent } from "react";
-import { useNavigate } from "react-router";
 import { z } from "zod";
 import { register } from "../../api/auth";
 import { ApiError } from "../../api/client";
@@ -31,16 +30,10 @@ const registerSchema = z.object({
 
 export function RegisterPage() {
   const { signIn } = useAuth();
-  const navigate = useNavigate();
   const form = useFormState({ name: "", email: "", password: "" });
 
-  const registerRequest = useMutation({
-    mutationFn: register,
-    onSuccess: (result) => {
-      signIn(result);
-      navigate("/events", { replace: true });
-    },
-  });
+  // The new account is signed in; SignedOutOnly then sends the user on.
+  const registerRequest = useMutation({ mutationFn: register, onSuccess: signIn });
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

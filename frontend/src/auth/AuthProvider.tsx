@@ -1,14 +1,32 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { AuthResult } from "../api/types";
 import { AuthContext, type AuthState } from "./AuthContext";
+import { forgetSession, restoreSession, storeSession, type RestoredSession } from "./session";
 
-/** Holds who is signed in, for every screen below it. */
+/** Holds who is signed in, for every screen below it, starting from the session of an earlier visit. */
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<AuthResult | null>(null);
+  const [state, setState] = useState<RestoredSession>(() => restoreSession());
+
+  // A stored session that can no longer be used is dropped, so it is not read again.
+  useEffect(() => {
+    if (state.ended) {
+      forgetSession();
+    }
+  }, [state.ended]);
+
+  const signIn = useCallback((result: AuthResult) => {
+    storeSession(result);
+    setState({ session: result, ended: false });
+  }, []);
 
   const value = useMemo<AuthState>(
-    () => ({ user: session?.user ?? null, token: session?.token ?? null, signIn: setSession }),
-    [session],
+    () => ({
+      user: state.session?.user ?? null,
+      token: state.session?.token ?? null,
+      sessionEnded: state.ended,
+      signIn,
+    }),
+    [state, signIn],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;
