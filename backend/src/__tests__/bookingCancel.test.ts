@@ -59,6 +59,35 @@ describe("POST /api/bookings/:id/cancel", () => {
     expect(mine.body).toEqual([expect.objectContaining({ id: booking.id, status: "CANCELLED" })]);
   });
 
+  describe("when the booking is not the user's to cancel", () => {
+    const NOT_FOUND = { error: { code: "BOOKING_NOT_FOUND", message: "Booking not found" } };
+
+    it("answers 404 for another user's booking, as if it did not exist, and changes nothing", async () => {
+      const [alice, bob] = await Promise.all([insertUser("alice@example.com"), insertUser("bob@example.com")]);
+      const event = await insertEvent({ code: "ROCK-2027", seatsAvailable: 50 });
+      const alicesBooking = await book(alice, event.id, 2);
+
+      const res = await cancelAs(bob, alicesBooking.id);
+
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual(NOT_FOUND);
+      expect(await statusOf(alicesBooking.id)).toBe("CONFIRMED");
+      expect(await seatsOf(event.id)).toBe(48);
+    });
+
+    it.each([
+      ["no booking has that id", "6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f"],
+      ["the id is not a valid UUID", "not-a-uuid"],
+    ])("answers 404 when %s", async (_case, id) => {
+      const alice = await insertUser();
+
+      const res = await cancelAs(alice, id);
+
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual(NOT_FOUND);
+    });
+  });
+
   describe("access control", () => {
     it.each([
       ["no token is sent", undefined, { code: "AUTH_REQUIRED", message: "Authentication required" }],
