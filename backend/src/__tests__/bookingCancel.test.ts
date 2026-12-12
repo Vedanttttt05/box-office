@@ -88,6 +88,25 @@ describe("POST /api/bookings/:id/cancel", () => {
     });
   });
 
+  describe("when the booking is already cancelled", () => {
+    it("answers 409 to a second cancel and does not give the seats back twice", async () => {
+      const alice = await insertUser();
+      const event = await insertEvent({ code: "ROCK-2027", seatsAvailable: 50 });
+      const booking = await book(alice, event.id, 2);
+      await cancelAs(alice, booking.id).expect(200);
+      expect(await seatsOf(event.id)).toBe(50);
+
+      const res = await cancelAs(alice, booking.id);
+
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual({
+        error: { code: "BOOKING_ALREADY_CANCELLED", message: "Booking is already cancelled" },
+      });
+      expect(await statusOf(booking.id)).toBe("CANCELLED");
+      expect(await seatsOf(event.id)).toBe(50);
+    });
+  });
+
   describe("when the event has already started", () => {
     it.each([
       ["an hour ago", -1 / 24],
