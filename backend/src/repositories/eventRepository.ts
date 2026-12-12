@@ -121,8 +121,16 @@ export const eventRepository = {
   /**
    * Adds seats to the event in a single statement (seatsAvailable + seats),
    * so it cannot lose a booking or another addition made at the same moment.
+   * @throws EventNotFoundError when no event has that id.
    */
-  addSeats(id: string, seats: number): Promise<Event> {
-    return prisma.event.update({ where: { id }, data: { seatsAvailable: { increment: seats } } });
+  async addSeats(id: string, seats: number): Promise<Event> {
+    try {
+      return await prisma.event.update({ where: { id }, data: { seatsAvailable: { increment: seats } } });
+    } catch (err) {
+      if (isRecordNotFound(err)) {
+        throw new EventNotFoundError();
+      }
+      throw err;
+    }
   },
 };
