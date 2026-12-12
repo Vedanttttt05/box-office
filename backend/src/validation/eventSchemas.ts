@@ -38,6 +38,16 @@ export const createEventSchema = z.object({
 
 export type CreateEventInput = z.infer<typeof createEventSchema>;
 
+/**
+ * Body of PUT /api/events/:id. A partial update: fields left out keep their
+ * current values, fields sent follow the same rules as on create.
+ */
+export const updateEventSchema = createEventSchema
+  .partial()
+  .refine((fields) => Object.keys(fields).length > 0, "At least one field must be provided");
+
+export type UpdateEventInput = z.infer<typeof updateEventSchema>;
+
 /** "YYYY-MM-DD" with no time part. */
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 

@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { eventService } from "../services/eventService";
-import type { CreateEventInput, SearchEventsQuery } from "../validation/eventSchemas";
+import type { CreateEventInput, SearchEventsQuery, UpdateEventInput } from "../validation/eventSchemas";
 
 /**
  * Translates HTTP requests into event service calls and results into responses.
@@ -26,7 +26,8 @@ export const eventController = {
   },
 
   async update(req: Request, res: Response): Promise<void> {
-    const event = await eventService.update(req.params.id as string, req.body as CreateEventInput);
+    // Already checked by validateBody(updateEventSchema) in the route.
+    const event = await eventService.update(req.params.id as string, req.body as UpdateEventInput);
     res.status(200).json(event);
   },
 };

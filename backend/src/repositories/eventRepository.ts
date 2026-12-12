@@ -78,12 +78,12 @@ export const eventRepository = {
   },
 
   /**
-   * Replaces every detail of the event with the given id.
+   * Changes the given fields of the event with that id; the rest keep their values.
    * Keeping its own code is fine; taking another event's code is not.
    * @throws EventNotFoundError when no event has that id.
    * @throws EventCodeTakenError when another event already uses the code.
    */
-  async update(id: string, data: NewEvent): Promise<Event> {
+  async update(id: string, data: Partial<NewEvent>): Promise<Event> {
     try {
       return await prisma.event.update({ where: { id }, data });
     } catch (err) {

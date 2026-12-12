@@ -45,7 +45,8 @@ export const eventService = {
     return toPublicEvent(event);
   },
 
-  async update(id: string, data: NewEvent): Promise<PublicEvent> {
+  /** Changes only the fields given; the rest keep their current values. */
+  async update(id: string, data: Partial<NewEvent>): Promise<PublicEvent> {
     const event = await eventRepository.update(id, data);
     return toPublicEvent(event);
   },
