@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { eventService } from "../services/eventService";
-import type { NewEvent } from "../repositories/eventRepository";
+import type { CreateEventInput } from "../validation/eventSchemas";
 
 /**
  * Translates HTTP requests into event service calls and results into responses.
@@ -8,7 +8,8 @@ import type { NewEvent } from "../repositories/eventRepository";
  */
 export const eventController = {
   async create(req: Request, res: Response): Promise<void> {
-    const event = await eventService.create(req.body as NewEvent);
+    // Already checked by validateBody(createEventSchema) in the route.
+    const event = await eventService.create(req.body as CreateEventInput);
     res.status(201).json(event);
   },
 };
