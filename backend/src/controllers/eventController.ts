@@ -12,6 +12,11 @@ export const eventController = {
     res.status(200).json(events);
   },
 
+  async search(_req: Request, res: Response): Promise<void> {
+    const events = await eventService.listUpcoming();
+    res.status(200).json(events);
+  },
+
   async create(req: Request, res: Response): Promise<void> {
     // Already checked by validateBody(createEventSchema) in the route.
     const event = await eventService.create(req.body as CreateEventInput);
