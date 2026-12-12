@@ -293,4 +293,31 @@ describe("GET /api/events", () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual([]);
   });
+
+  describe("access control", () => {
+    beforeEach(async () => {
+      await insertEvent("TOMORROW", 1);
+    });
+
+    it("rejects a request with no token with 401", async () => {
+      const res = await request(app).get("/api/events");
+
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual({ error: { code: "AUTH_REQUIRED", message: "Authentication required" } });
+    });
+
+    it("rejects an invalid token with 401", async () => {
+      const res = await request(app).get("/api/events").set("Authorization", "Bearer not-a-real-token");
+
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual({ error: { code: "INVALID_TOKEN", message: "Invalid or expired token" } });
+    });
+
+    it("lets an ADMIN list events too", async () => {
+      const res = await listAs("ADMIN");
+
+      expect(res.status).toBe(200);
+      expect(res.body.map((event: { code: string }) => event.code)).toEqual(["TOMORROW"]);
+    });
+  });
 });
