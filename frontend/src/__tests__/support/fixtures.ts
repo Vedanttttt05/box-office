@@ -39,6 +39,35 @@ export const SESSION_KEY = "box-office.session";
  * Starts the test signed in as `user`, as if they had signed in on an earlier visit.
  * @param expiresInSeconds From now; negative for a session that has already expired.
  */
-export function signInAs(user: UserJson, expiresInSeconds?: number): void {
-  localStorage.setItem(SESSION_KEY, JSON.stringify({ token: fakeToken(user, expiresInSeconds), user }));
+export function signInAs(user: UserJson, expiresInSeconds?: number): string {
+  const token = fakeToken(user, expiresInSeconds);
+  localStorage.setItem(SESSION_KEY, JSON.stringify({ token, user }));
+  return token;
+}
+
+export interface EventJson {
+  id: string;
+  code: string;
+  name: string;
+  venue: string;
+  category: "CONCERT" | "CONFERENCE" | "SPORTS" | "THEATRE";
+  /** ISO 8601, as the backend sends it. */
+  startsAt: string;
+  price: number;
+  seatsAvailable: number;
+}
+
+/** An upcoming event as GET /api/events lists it. 2027-03-14T14:00Z is a Sunday, 2:00 pm UTC. */
+export function anEvent(overrides: Partial<EventJson> = {}): EventJson {
+  return {
+    id: "event-neon",
+    code: "NEON-27",
+    name: "Neon Harbour Live",
+    venue: "Harbour Arena",
+    category: "CONCERT",
+    startsAt: "2027-03-14T14:00:00.000Z",
+    price: 1200,
+    seatsAvailable: 312,
+    ...overrides,
+  };
 }

@@ -17,6 +17,8 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    // Dates are shown in the viewer's time zone; tests pin it so they read the same everywhere.
+    env: { TZ: "UTC" },
     // Node 25+ ships its own localStorage global, which hides jsdom's browser one.
     execArgv: ["--no-experimental-webstorage"],
     setupFiles: ["src/__tests__/support/setup.ts"],
