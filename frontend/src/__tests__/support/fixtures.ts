@@ -96,3 +96,26 @@ export function aBooking(overrides: Partial<BookingJson> = {}): BookingJson {
     ...overrides,
   };
 }
+
+export interface MyBookingJson extends Omit<BookingJson, "eventId" | "userId"> {
+  event: Omit<EventJson, "price" | "seatsAvailable">;
+}
+
+/**
+ * One of the user's bookings as GET /api/bookings/me lists it: confirmed,
+ * 2 tickets for Neon Harbour Live. Its reference is B7C1D2E3.
+ */
+export function aMyBooking(
+  overrides: Partial<Omit<MyBookingJson, "event">> & { event?: Partial<MyBookingJson["event"]> } = {},
+): MyBookingJson {
+  const { price: _price, seatsAvailable: _seats, ...event } = anEvent();
+  return {
+    id: "b7c1d2e3-4f50-4a6b-8c9d-0e1f2a3b4c5d",
+    tickets: 2,
+    totalPrice: 2400,
+    status: "CONFIRMED",
+    bookedAt: "2026-12-13T10:00:00.000Z",
+    ...overrides,
+    event: { ...event, ...overrides.event },
+  };
+}
