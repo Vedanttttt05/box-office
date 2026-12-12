@@ -1,56 +1,13 @@
 import request from "supertest";
-import jwt from "jsonwebtoken";
 import app from "../app";
 import { prisma } from "../lib/prisma";
-import type { EventCategory } from "../generated/prisma/enums";
-
-/** Signs a token the way the auth service does, for a user with the given role. */
-const tokenFor = (role: "USER" | "ADMIN") =>
-  jwt.sign({ sub: `${role.toLowerCase()}-id`, role }, process.env.JWT_SECRET!, { expiresIn: "1h" });
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** ISO 8601 date-time the given number of days from now. */
-const daysFromNow = (days: number) => new Date(Date.now() + days * DAY_MS).toISOString();
-
-interface EventFixture {
-  code: string;
-  name?: string;
-  venue?: string;
-  category?: EventCategory;
-  /** Negative for events that have already started. */
-  startsInDays?: number;
-  price?: number;
-}
-
-/**
- * Inserts an event straight into the database, bypassing the API's
- * validation, so tests can also create events that start in the past.
- */
-const insertEvent = ({ startsInDays = 1, ...fields }: EventFixture) =>
-  prisma.event.create({
-    data: {
-      name: `Event ${fields.code}`,
-      venue: "Main Hall",
-      category: "SPORTS",
-      price: 250,
-      seatsAvailable: 50,
-      ...fields,
-      startsAt: new Date(Date.now() + startsInDays * DAY_MS),
-    },
-  });
+import { clearEvents, codesOf, daysFromNow, insertEvent, tokenFor } from "./support/fixtures";
 
 /** Searches as a signed-in USER with the given query string parameters. */
 const search = (query: Record<string, string> = {}) =>
   request(app).get("/api/events/search").query(query).set("Authorization", `Bearer ${tokenFor("USER")}`);
 
-const codesOf = (res: request.Response) => res.body.map((event: { code: string }) => event.code);
-
-beforeEach(async () => {
-  // Bookings reference events, so clear them first.
-  await prisma.booking.deleteMany();
-  await prisma.event.deleteMany();
-});
+beforeEach(clearEvents);
 
 afterAll(async () => {
   await prisma.$disconnect();

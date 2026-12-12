@@ -1,9 +1,9 @@
 import express from "express";
 import request from "supertest";
-import jwt from "jsonwebtoken";
 import { requireAuth } from "../middleware/requireAuth";
 import { requireRole } from "../middleware/requireRole";
 import { errorHandler } from "../middleware/errorHandler";
+import { tokenFor } from "./support/fixtures";
 
 /**
  * A throwaway app with an admin-only route and a route open to any signed-in
@@ -21,9 +21,6 @@ probeApp.get("/role-without-auth", requireRole("ADMIN"), (_req, res) => {
   res.status(200).json({ ok: true });
 });
 probeApp.use(errorHandler);
-
-const tokenFor = (role: "USER" | "ADMIN") =>
-  jwt.sign({ sub: `${role.toLowerCase()}-id`, role }, process.env.JWT_SECRET!, { expiresIn: "1h" });
 
 describe("requireRole middleware", () => {
   it("lets an ADMIN into an admin-only route", async () => {

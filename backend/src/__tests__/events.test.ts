@@ -1,13 +1,7 @@
 import request from "supertest";
-import jwt from "jsonwebtoken";
 import app from "../app";
 import { prisma } from "../lib/prisma";
-
-/** Signs a token the way the auth service does, for a user with the given role. */
-const tokenFor = (role: "USER" | "ADMIN") =>
-  jwt.sign({ sub: `${role.toLowerCase()}-id`, role }, process.env.JWT_SECRET!, { expiresIn: "1h" });
-
-const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
+import { clearEvents, codesOf, daysFromNow, insertEvent, tokenFor } from "./support/fixtures";
 
 const rockNight = {
   code: "ROCK-2027",
@@ -15,16 +9,12 @@ const rockNight = {
   venue: "City Arena",
   category: "CONCERT",
   // Relative, so the fixture stays in the future however long the suite lives.
-  startsAt: new Date(Date.now() + ONE_YEAR_MS).toISOString(),
+  startsAt: daysFromNow(365),
   price: 1499.5,
   seatsAvailable: 200,
 };
 
-beforeEach(async () => {
-  // Bookings reference events, so clear them first.
-  await prisma.booking.deleteMany();
-  await prisma.event.deleteMany();
-});
+beforeEach(clearEvents);
 
 afterAll(async () => {
   await prisma.$disconnect();
@@ -214,42 +204,23 @@ describe("POST /api/events", () => {
 });
 
 describe("GET /api/events", () => {
-  const DAY_MS = 24 * 60 * 60 * 1000;
-
-  /**
-   * Inserts an event straight into the database, bypassing the API's
-   * validation, so tests can also create events that start in the past.
-   */
-  const insertEvent = (code: string, startsInDays: number) =>
-    prisma.event.create({
-      data: {
-        code,
-        name: `Event ${code}`,
-        venue: "Main Hall",
-        category: "SPORTS",
-        startsAt: new Date(Date.now() + startsInDays * DAY_MS),
-        price: 250,
-        seatsAvailable: 50,
-      },
-    });
-
   const listAs = (role: "USER" | "ADMIN") =>
     request(app).get("/api/events").set("Authorization", `Bearer ${tokenFor(role)}`);
 
   it("returns upcoming events to a signed-in user, earliest first", async () => {
     // Inserted out of date order, so the response order must come from sorting.
-    await insertEvent("LATER", 30);
-    await insertEvent("SOONEST", 1);
-    await insertEvent("MIDDLE", 10);
+    await insertEvent({ code: "LATER", startsInDays: 30 });
+    await insertEvent({ code: "SOONEST", startsInDays: 1 });
+    await insertEvent({ code: "MIDDLE", startsInDays: 10 });
 
     const res = await listAs("USER");
 
     expect(res.status).toBe(200);
-    expect(res.body.map((event: { code: string }) => event.code)).toEqual(["SOONEST", "MIDDLE", "LATER"]);
+    expect(codesOf(res)).toEqual(["SOONEST", "MIDDLE", "LATER"]);
   });
 
   it("returns each event in the same shape POST /api/events does", async () => {
-    const stored = await insertEvent("SOONEST", 1);
+    const stored = await insertEvent({ code: "SOONEST", startsInDays: 1 });
 
     const res = await listAs("USER");
 
@@ -268,18 +239,18 @@ describe("GET /api/events", () => {
   });
 
   it("hides events that have already started, including one that began an hour ago", async () => {
-    await insertEvent("LAST_WEEK", -7);
-    await insertEvent("AN_HOUR_AGO", -1 / 24);
-    await insertEvent("TOMORROW", 1);
+    await insertEvent({ code: "LAST_WEEK", startsInDays: -7 });
+    await insertEvent({ code: "AN_HOUR_AGO", startsInDays: -1 / 24 });
+    await insertEvent({ code: "TOMORROW", startsInDays: 1 });
 
     const res = await listAs("USER");
 
     expect(res.status).toBe(200);
-    expect(res.body.map((event: { code: string }) => event.code)).toEqual(["TOMORROW"]);
+    expect(codesOf(res)).toEqual(["TOMORROW"]);
   });
 
   it("returns an empty list when every event is in the past", async () => {
-    await insertEvent("LAST_WEEK", -7);
+    await insertEvent({ code: "LAST_WEEK", startsInDays: -7 });
 
     const res = await listAs("USER");
 
@@ -296,7 +267,7 @@ describe("GET /api/events", () => {
 
   describe("access control", () => {
     beforeEach(async () => {
-      await insertEvent("TOMORROW", 1);
+      await insertEvent({ code: "TOMORROW", startsInDays: 1 });
     });
 
     it("rejects a request with no token with 401", async () => {
@@ -317,7 +288,7 @@ describe("GET /api/events", () => {
       const res = await listAs("ADMIN");
 
       expect(res.status).toBe(200);
-      expect(res.body.map((event: { code: string }) => event.code)).toEqual(["TOMORROW"]);
+      expect(codesOf(res)).toEqual(["TOMORROW"]);
     });
   });
 });
