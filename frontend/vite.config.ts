@@ -1,6 +1,6 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 
 /** Where the backend API listens in development (`npm run dev` in backend/). */
 const API_TARGET = "http://127.0.0.1:4000";
@@ -14,5 +14,16 @@ export default defineConfig({
   },
   preview: {
     proxy: { "/api": API_TARGET },
+  },
+  test: {
+    environment: "jsdom",
+    // Node 25+ ships its own localStorage global, which hides jsdom's browser one.
+    execArgv: ["--no-experimental-webstorage"],
+    setupFiles: ["src/__tests__/support/setup.ts"],
+    include: ["src/**/*.test.{ts,tsx}"],
+    coverage: {
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/__tests__/**", "src/main.tsx"],
+    },
   },
 });
