@@ -8,6 +8,7 @@ import { RegisterPage } from "./features/auth/RegisterPage";
 import { SignInPage } from "./features/auth/SignInPage";
 import { EventPage } from "./features/events/EventPage";
 import { EventsPage } from "./features/events/EventsPage";
+import { MyTicketsPage } from "./features/tickets/MyTicketsPage";
 import { AppShell } from "./layout/AppShell";
 import { createQueryClient } from "./lib/queryClient";
 
@@ -28,6 +29,7 @@ export default function App() {
               <Route element={<AppShell />}>
                 <Route path="/events" element={<EventsPage />} />
                 <Route path="/events/:eventId" element={<EventPage />} />
+                <Route path="/tickets" element={<MyTicketsPage />} />
               </Route>
             </Route>
           </Routes>

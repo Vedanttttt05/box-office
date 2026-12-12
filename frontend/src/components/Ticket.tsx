@@ -12,6 +12,8 @@ interface TicketProps {
   reference?: string;
   /** Stamped across the ticket, e.g. "Sold out"; its printing fades behind. */
   stamp?: string;
+  /** Makes the event's name a heading of this level, where tickets are what the page lists. */
+  headingLevel?: 2 | 3;
   /** Set while the numbers follow someone's choices, so each change lands visibly. */
   live?: boolean;
   className?: string;
@@ -21,8 +23,18 @@ interface TicketProps {
  * The app's signature: a ticket printed on its category's stock, with a stub
  * that tears off along a perforation, showing who it admits and what it cost.
  */
-export function Ticket({ event, tickets, total, reference, stamp, live = false, className = "" }: TicketProps) {
+export function Ticket({
+  event,
+  tickets,
+  total,
+  reference,
+  stamp,
+  headingLevel,
+  live = false,
+  className = "",
+}: TicketProps) {
   const when = dateParts(event.startsAt);
+  const Name = headingLevel === undefined ? "p" : (`h${headingLevel}` as const);
   const changing = live ? "animate-pop-in" : "";
 
   return (
@@ -42,7 +54,7 @@ export function Ticket({ event, tickets, total, reference, stamp, live = false, 
               <span className="tabular-nums">{event.code}</span>
             )}
           </div>
-          <p className="type-poster mt-8 text-3xl text-balance break-words">{event.name}</p>
+          <Name className="type-poster mt-8 text-3xl text-balance break-words">{event.name}</Name>
           <dl className="mt-6 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
             <div>
               <dt className="text-ink/75">Date</dt>

@@ -39,6 +39,13 @@ export function formatTime(date: Date): string {
   return `${part("hour")}:${part("minute")} ${part("dayPeriod").toLowerCase()}`;
 }
 
+const shortDateFormat = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short", year: "numeric" });
+
+/** "13 Dec 2026", in the viewer's time zone. */
+export function formatDate(iso: string): string {
+  return shortDateFormat.format(new Date(iso));
+}
+
 /** "Sunday 14 March 2027", in the viewer's time zone. */
 export function formatLongDate(iso: string): string {
   const part = partsOf(longDateFormat, new Date(iso));

@@ -47,3 +47,12 @@ export interface Booking {
   /** ISO 8601 date-time. */
   bookedAt: string;
 }
+
+/**
+ * One of the user's own bookings, as GET /api/bookings/me lists them. Mirrors
+ * MyBooking in backend/src/services/bookingService.ts: the event comes without
+ * its current price, since totalPrice is what was paid.
+ */
+export interface MyBooking extends Omit<Booking, "eventId" | "userId"> {
+  event: Omit<Event, "price" | "seatsAvailable">;
+}
