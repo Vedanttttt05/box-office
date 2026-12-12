@@ -17,6 +17,11 @@ export interface NewEvent {
 
 /** Persistence access for events. The only event module that talks to Prisma. */
 export const eventRepository = {
+  /** Every event, earliest start time first. */
+  findAll(): Promise<Event[]> {
+    return prisma.event.findMany({ orderBy: { startsAt: "asc" } });
+  },
+
   /**
    * Relies on the database's unique index on code, so two simultaneous
    * creations with the same code cannot both succeed.

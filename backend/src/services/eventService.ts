@@ -28,6 +28,12 @@ function toPublicEvent(event: Event): PublicEvent {
 
 /** Business rules for managing events. */
 export const eventService = {
+  /** Events in the order they happen, earliest first. */
+  async list(): Promise<PublicEvent[]> {
+    const events = await eventRepository.findAll();
+    return events.map(toPublicEvent);
+  },
+
   async create(data: NewEvent): Promise<PublicEvent> {
     const event = await eventRepository.create(data);
     return toPublicEvent(event);
