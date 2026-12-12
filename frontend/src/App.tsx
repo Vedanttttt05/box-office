@@ -11,6 +11,7 @@ import { EventsPage } from "./features/events/EventsPage";
 import { MyTicketsPage } from "./features/tickets/MyTicketsPage";
 import { AppShell } from "./layout/AppShell";
 import { createQueryClient } from "./lib/queryClient";
+import { ToastProvider } from "./toast/ToastProvider";
 
 /** The whole app: providers and routes. Tests render it as is (see __tests__/support/render.tsx). */
 export default function App() {
@@ -20,19 +21,21 @@ export default function App() {
     <BrowserRouter>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
-          <Routes>
-            <Route element={<SignedOutOnly />}>
-              <Route path="/" element={<SignInPage />} />
-              <Route path="/register" element={<RegisterPage />} />
-            </Route>
-            <Route element={<RequireAuth />}>
-              <Route element={<AppShell />}>
-                <Route path="/events" element={<EventsPage />} />
-                <Route path="/events/:eventId" element={<EventPage />} />
-                <Route path="/tickets" element={<MyTicketsPage />} />
+          <ToastProvider>
+            <Routes>
+              <Route element={<SignedOutOnly />}>
+                <Route path="/" element={<SignInPage />} />
+                <Route path="/register" element={<RegisterPage />} />
               </Route>
-            </Route>
-          </Routes>
+              <Route element={<RequireAuth />}>
+                <Route element={<AppShell />}>
+                  <Route path="/events" element={<EventsPage />} />
+                  <Route path="/events/:eventId" element={<EventPage />} />
+                  <Route path="/tickets" element={<MyTicketsPage />} />
+                </Route>
+              </Route>
+            </Routes>
+          </ToastProvider>
         </AuthProvider>
       </QueryClientProvider>
     </BrowserRouter>

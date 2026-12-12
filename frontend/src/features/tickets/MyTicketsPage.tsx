@@ -1,4 +1,5 @@
 import { Tabs } from "radix-ui";
+import { useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import type { MyBooking } from "../../api/types";
 import { ButtonLink } from "../../components/ButtonLink";
@@ -6,6 +7,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { LoadError } from "../../components/LoadError";
 import { Ticket } from "../../components/Ticket";
 import { bookingReference, formatDate } from "../../lib/format";
+import { CancelBookingDialog } from "./CancelBookingDialog";
 import { groupBookings, TICKET_TABS, tabFrom, type TicketTab } from "./groups";
 import { useMyBookings } from "./queries";
 import { TicketListSkeleton } from "./TicketListSkeleton";
@@ -57,9 +59,28 @@ interface TicketTabsProps {
 }
 
 function TicketTabs({ groups, tab, onTabChange }: TicketTabsProps) {
+  const [cancelling, setCancelling] = useState<MyBooking | null>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const tabList = useRef<HTMLDivElement>(null);
+
+  const askToCancel = (booking: MyBooking, button: HTMLButtonElement) => {
+    opener.current = button;
+    setCancelling(booking);
+  };
+
+  // Back to the button that opened the dialog or, once its booking has moved to Cancelled, to the open tab.
+  const restoreFocus = (event: Event) => {
+    event.preventDefault();
+    if (opener.current?.isConnected) {
+      opener.current.focus();
+    } else {
+      tabList.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+    }
+  };
+
   return (
     <Tabs.Root value={tab} onValueChange={(value) => onTabChange(tabFrom(value))}>
-      <Tabs.List aria-label="Bookings" className="flex gap-7 overflow-x-auto border-b border-rule sm:gap-8">
+      <Tabs.List ref={tabList} aria-label="Bookings" className="flex gap-7 overflow-x-auto border-b border-rule sm:gap-8">
         {TICKET_TABS.map(({ value, label }) => {
           const count = groups[value].length;
           return (
@@ -94,17 +115,36 @@ function TicketTabs({ groups, tab, onTabChange }: TicketTabsProps) {
           ) : (
             <ul className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
               {groups[value].map((booking) => (
-                <BookedTicket key={booking.id} booking={booking} />
+                <BookedTicket
+                  key={booking.id}
+                  booking={booking}
+                  // Only bookings for events still to come can be cancelled.
+                  onCancel={value === "upcoming" ? (button) => askToCancel(booking, button) : undefined}
+                />
               ))}
             </ul>
           )}
         </Tabs.Content>
       ))}
+
+      {cancelling && (
+        <CancelBookingDialog
+          booking={cancelling}
+          onClose={() => setCancelling(null)}
+          onCloseAutoFocus={restoreFocus}
+        />
+      )}
     </Tabs.Root>
   );
 }
 
-function BookedTicket({ booking }: { booking: MyBooking }) {
+interface BookedTicketProps {
+  booking: MyBooking;
+  /** Offers to cancel the booking; given the button that asked, to return focus to. */
+  onCancel?: (button: HTMLButtonElement) => void;
+}
+
+function BookedTicket({ booking, onCancel }: BookedTicketProps) {
   return (
     <li>
       <Ticket
@@ -115,7 +155,18 @@ function BookedTicket({ booking }: { booking: MyBooking }) {
         stamp={booking.status === "CANCELLED" ? "Cancelled" : undefined}
         headingLevel={2}
       />
-      <p className="mt-3 px-1 text-sm text-ink-soft tabular-nums">{`Booked ${formatDate(booking.bookedAt)}`}</p>
+      <div className="mt-2 flex min-h-10 items-center justify-between gap-4 pl-1">
+        <p className="text-sm text-ink-soft tabular-nums">{`Booked ${formatDate(booking.bookedAt)}`}</p>
+        {onCancel && (
+          <button
+            type="button"
+            onClick={(event) => onCancel(event.currentTarget)}
+            className="-mr-1 h-9 rounded-control px-3 text-sm font-semibold text-ink-soft transition-colors hover:bg-signal/8 hover:text-signal"
+          >
+            Cancel booking
+          </button>
+        )}
+      </div>
     </li>
   );
 }

@@ -13,10 +13,13 @@ const MESSAGES: Record<string, string> = {
   NETWORK_ERROR: "Can’t reach the server. Check your connection and try again.",
 };
 
-/** The sentence to show for a failed request. */
-export function messageFor(error: unknown): string {
+/**
+ * The sentence to show for a failed request. `overrides` words particular codes
+ * for where they come up, such as a refusal to cancel rather than to book.
+ */
+export function messageFor(error: unknown, overrides: Record<string, string> = {}): string {
   if (error instanceof ApiError) {
-    return MESSAGES[error.code] ?? error.message;
+    return overrides[error.code] ?? MESSAGES[error.code] ?? error.message;
   }
   return MESSAGES.INTERNAL_ERROR;
 }
