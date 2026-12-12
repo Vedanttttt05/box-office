@@ -117,4 +117,12 @@ export const eventRepository = {
       throw err;
     }
   },
+
+  /**
+   * Adds seats to the event in a single statement (seatsAvailable + seats),
+   * so it cannot lose a booking or another addition made at the same moment.
+   */
+  addSeats(id: string, seats: number): Promise<Event> {
+    return prisma.event.update({ where: { id }, data: { seatsAvailable: { increment: seats } } });
+  },
 };

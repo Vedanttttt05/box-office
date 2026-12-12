@@ -16,6 +16,7 @@ router.get("/search", requireAuth, validateQuery(searchEventsSchema), eventContr
 router.post("/", requireAuth, requireRole("ADMIN"), validateBody(createEventSchema), eventController.create);
 router.put("/:id", requireAuth, requireRole("ADMIN"), validateBody(updateEventSchema), eventController.update);
 router.delete("/:id", requireAuth, requireRole("ADMIN"), eventController.delete);
+router.post("/:id/add-seats", requireAuth, requireRole("ADMIN"), eventController.addSeats);
 router.post("/:id/book", requireAuth, validateBody(bookTicketsSchema), bookingController.book);
 
 export default router;

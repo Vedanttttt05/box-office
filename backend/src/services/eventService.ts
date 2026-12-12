@@ -54,4 +54,10 @@ export const eventService = {
   async delete(id: string): Promise<void> {
     await eventRepository.delete(id);
   },
+
+  /** Adds seats on top of those the event has left. */
+  async addSeats(id: string, seats: number): Promise<PublicEvent> {
+    const event = await eventRepository.addSeats(id, seats);
+    return toPublicEvent(event);
+  },
 };
