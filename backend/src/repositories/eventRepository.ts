@@ -79,7 +79,9 @@ export const eventRepository = {
 
   /**
    * Replaces every detail of the event with the given id.
+   * Keeping its own code is fine; taking another event's code is not.
    * @throws EventNotFoundError when no event has that id.
+   * @throws EventCodeTakenError when another event already uses the code.
    */
   async update(id: string, data: NewEvent): Promise<Event> {
     try {
@@ -87,6 +89,10 @@ export const eventRepository = {
     } catch (err) {
       if (isRecordNotFound(err)) {
         throw new EventNotFoundError();
+      }
+      // code is the only unique column a caller supplies (id is never changed).
+      if (isUniqueViolation(err)) {
+        throw new EventCodeTakenError();
       }
       throw err;
     }
