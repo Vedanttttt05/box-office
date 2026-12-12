@@ -84,4 +84,34 @@ describe("GET /api/events/search", () => {
       },
     ]);
   });
+
+  describe("text filters", () => {
+    beforeEach(async () => {
+      await insertEvent({ code: "ROCK", name: "Rock Night", venue: "City Arena", startsInDays: 1 });
+      await insertEvent({ code: "HARD_ROCK", name: "Hard ROCK Live", venue: "Main Hall", startsInDays: 2 });
+      await insertEvent({ code: "JAZZ", name: "Jazz Evening", venue: "Riverside Arena", startsInDays: 3 });
+      await insertEvent({ code: "OLD_ROCK", name: "Rock Reunion", venue: "City Arena", startsInDays: -1 });
+    });
+
+    it("filters by part of the name, ignoring case", async () => {
+      const res = await search({ name: "rOcK" });
+
+      expect(res.status).toBe(200);
+      expect(codesOf(res)).toEqual(["ROCK", "HARD_ROCK"]);
+    });
+
+    it("filters by part of the venue, ignoring case", async () => {
+      const res = await search({ venue: "arena" });
+
+      expect(res.status).toBe(200);
+      expect(codesOf(res)).toEqual(["ROCK", "JAZZ"]);
+    });
+
+    it("returns 200 with an empty list when nothing matches", async () => {
+      const res = await search({ name: "opera" });
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual([]);
+    });
+  });
 });
