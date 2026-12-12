@@ -267,6 +267,26 @@ describe("GET /api/events", () => {
     ]);
   });
 
+  it("hides events that have already started, including one that began an hour ago", async () => {
+    await insertEvent("LAST_WEEK", -7);
+    await insertEvent("AN_HOUR_AGO", -1 / 24);
+    await insertEvent("TOMORROW", 1);
+
+    const res = await listAs("USER");
+
+    expect(res.status).toBe(200);
+    expect(res.body.map((event: { code: string }) => event.code)).toEqual(["TOMORROW"]);
+  });
+
+  it("returns an empty list when every event is in the past", async () => {
+    await insertEvent("LAST_WEEK", -7);
+
+    const res = await listAs("USER");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([]);
+  });
+
   it("returns an empty list when there are no events", async () => {
     const res = await listAs("USER");
 
