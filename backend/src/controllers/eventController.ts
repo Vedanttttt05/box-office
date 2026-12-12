@@ -3,6 +3,15 @@ import { eventService } from "../services/eventService";
 import type { CreateEventInput } from "../validation/eventSchemas";
 import type { EventSearchFilters } from "../repositories/eventRepository";
 
+/** Search parameters as they arrive in the query string. */
+type SearchQuery = Omit<EventSearchFilters, "from" | "to"> & { from?: string; to?: string };
+
+/** "YYYY-MM-DD" with no time part. */
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A `to` given as a bare date covers that whole day (UTC). */
+const parseTo = (to: string) => new Date(DATE_ONLY.test(to) ? `${to}T23:59:59.999Z` : to);
+
 /**
  * Translates HTTP requests into event service calls and results into responses.
  * Errors propagate to the central error middleware (Express 5 forwards async rejections).
@@ -15,8 +24,14 @@ export const eventController = {
 
   async search(req: Request, res: Response): Promise<void> {
     // Not validated yet: query values are trusted to be plain strings.
-    const { name, venue, category } = req.query as EventSearchFilters;
-    const events = await eventService.search({ name, venue, category });
+    const { name, venue, category, from, to } = req.query as SearchQuery;
+    const events = await eventService.search({
+      name,
+      venue,
+      category,
+      from: from === undefined ? undefined : new Date(from),
+      to: to === undefined ? undefined : parseTo(to),
+    });
     res.status(200).json(events);
   },
 

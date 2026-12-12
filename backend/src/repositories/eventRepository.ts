@@ -22,6 +22,10 @@ export interface EventSearchFilters {
   /** Part of the venue, any letter case. */
   venue?: string;
   category?: EventCategory;
+  /** Earliest start time to include (inclusive). */
+  from?: Date;
+  /** Latest start time to include (inclusive). */
+  to?: Date;
 }
 
 /** Case-insensitive "contains" condition, or no condition when there is no text. */
@@ -42,7 +46,7 @@ export const eventRepository = {
   search(after: Date, filters: EventSearchFilters): Promise<Event[]> {
     return prisma.event.findMany({
       where: {
-        startsAt: { gt: after },
+        startsAt: { gt: after, gte: filters.from, lte: filters.to },
         name: containsText(filters.name),
         venue: containsText(filters.venue),
         category: filters.category,
