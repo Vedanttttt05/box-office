@@ -55,4 +55,21 @@ describe("PUT /api/events/:id", () => {
     const after = await prisma.event.findUnique({ where: { id: bystander.id } });
     expect(after).toEqual(bystander);
   });
+
+  describe("when the event does not exist", () => {
+    const NOT_FOUND = { error: { code: "EVENT_NOT_FOUND", message: "Event not found" } };
+
+    it.each([
+      ["no event has that id", "6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f"],
+      ["the id is not a valid UUID", "not-a-uuid"],
+    ])("answers 404 when %s and changes nothing", async (_case, id) => {
+      const existing = await insertEvent({ code: "ROCK-2027" });
+
+      const res = await updateAs("ADMIN", id, changes);
+
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual(NOT_FOUND);
+      expect(await prisma.event.findMany()).toEqual([existing]);
+    });
+  });
 });
