@@ -3,13 +3,14 @@ import { eventController } from "../controllers/eventController";
 import { requireAuth } from "../middleware/requireAuth";
 import { requireRole } from "../middleware/requireRole";
 import { validateBody } from "../middleware/validateBody";
-import { createEventSchema } from "../validation/eventSchemas";
+import { validateQuery } from "../middleware/validateQuery";
+import { createEventSchema, searchEventsSchema } from "../validation/eventSchemas";
 
 /** Event endpoints, mounted at /api/events. */
 const router = Router();
 
 router.get("/", requireAuth, eventController.list);
-router.get("/search", requireAuth, eventController.search);
+router.get("/search", requireAuth, validateQuery(searchEventsSchema), eventController.search);
 router.post("/", requireAuth, requireRole("ADMIN"), validateBody(createEventSchema), eventController.create);
 
 export default router;
