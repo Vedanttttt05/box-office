@@ -71,3 +71,28 @@ export function anEvent(overrides: Partial<EventJson> = {}): EventJson {
     ...overrides,
   };
 }
+
+export interface BookingJson {
+  id: string;
+  eventId: string;
+  userId: string;
+  tickets: number;
+  totalPrice: number;
+  status: "CONFIRMED" | "CANCELLED";
+  /** ISO 8601, as the backend sends it. */
+  bookedAt: string;
+}
+
+/** A booking as POST /api/events/:id/book returns it. Its reference is B7C1D2E3. */
+export function aBooking(overrides: Partial<BookingJson> = {}): BookingJson {
+  return {
+    id: "b7c1d2e3-4f50-4a6b-8c9d-0e1f2a3b4c5d",
+    eventId: "event-neon",
+    userId: ada.id,
+    tickets: 1,
+    totalPrice: 1200,
+    status: "CONFIRMED",
+    bookedAt: "2026-12-13T10:00:00.000Z",
+    ...overrides,
+  };
+}
