@@ -53,6 +53,18 @@
   /* Only floating layers (dialogs, drawers, toasts) cast a shadow. */
   --shadow-*: initial;
   --shadow-float: 0 24px 48px -16px rgb(28 33 71 / 0.28), 0 2px 8px rgb(28 33 71 / 0.08);
+
+  /* A strip of ticket stock running out of the printer, left to right. */
+  --animate-stock-in: stock-in 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+
+  @keyframes stock-in {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
 }
 
 /* Condensed, heavy poster type for event names and page titles. */
