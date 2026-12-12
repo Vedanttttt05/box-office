@@ -1,0 +1,58 @@
+import request from "supertest";
+import app from "../app";
+import { prisma } from "../lib/prisma";
+import type { Role } from "../generated/prisma/enums";
+import { clearEvents, daysFromNow, insertEvent, tokenFor } from "./support/fixtures";
+
+/** Sends PUT /api/events/:id as a signed-in user with the given role. */
+const updateAs = (role: Role, id: string, body: object) =>
+  request(app).put(`/api/events/${id}`).set("Authorization", `Bearer ${tokenFor(role)}`).send(body);
+
+/** A complete, valid replacement for an event's details. */
+const changes = {
+  code: "ROCK-2028",
+  name: "Rock Night Reloaded",
+  venue: "Harbour Stadium",
+  category: "CONCERT",
+  startsAt: daysFromNow(60),
+  price: 1999.99,
+  seatsAvailable: 500,
+};
+
+beforeEach(clearEvents);
+
+afterAll(async () => {
+  await prisma.$disconnect();
+});
+
+describe("PUT /api/events/:id", () => {
+  it("lets an ADMIN replace an event's details and returns it with 200", async () => {
+    const existing = await insertEvent({ code: "ROCK-2027" });
+
+    const res = await updateAs("ADMIN", existing.id, changes);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ id: existing.id, ...changes });
+
+    const stored = await prisma.event.findUnique({ where: { id: existing.id } });
+    expect(stored).toMatchObject({
+      code: "ROCK-2028",
+      name: "Rock Night Reloaded",
+      venue: "Harbour Stadium",
+      category: "CONCERT",
+      seatsAvailable: 500,
+    });
+    expect(stored!.startsAt.toISOString()).toBe(changes.startsAt);
+    expect(stored!.price.toNumber()).toBe(1999.99);
+  });
+
+  it("leaves every other event untouched", async () => {
+    const target = await insertEvent({ code: "TARGET" });
+    const bystander = await insertEvent({ code: "BYSTANDER" });
+
+    await updateAs("ADMIN", target.id, changes);
+
+    const after = await prisma.event.findUnique({ where: { id: bystander.id } });
+    expect(after).toEqual(bystander);
+  });
+});
