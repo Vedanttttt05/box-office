@@ -1,0 +1,68 @@
+import jwt from "jsonwebtoken";
+import request from "supertest";
+import app from "../app";
+import { prisma } from "../lib/prisma";
+import { clearEvents, insertEvent, tokenFor } from "./support/fixtures";
+
+/** Inserts a real USER account, since every booking must point at an existing user. */
+const insertUser = (email = "alice@example.com") =>
+  prisma.user.create({ data: { name: "Alice", email, passwordHash: "not-a-real-hash" } });
+
+/** Signs a token for a stored user, the way the auth service does. */
+const tokenOf = (user: { id: string; role: string }) =>
+  jwt.sign({ sub: user.id, role: user.role }, process.env.JWT_SECRET!, { expiresIn: "1h" });
+
+/** Sends POST /api/events/:id/book as the given user. */
+const bookAs = (user: { id: string; role: string }, eventId: string, body: object) =>
+  request(app).post(`/api/events/${eventId}/book`).set("Authorization", `Bearer ${tokenOf(user)}`).send(body);
+
+beforeEach(async () => {
+  await clearEvents();
+  await prisma.user.deleteMany();
+});
+
+afterAll(async () => {
+  await prisma.$disconnect();
+});
+
+describe("POST /api/events/:id/book", () => {
+  it("books the tickets for the signed-in user, answers 201 and takes the seats", async () => {
+    const alice = await insertUser();
+    const event = await insertEvent({ code: "ROCK-2027", price: 250 });
+
+    const res = await bookAs(alice, event.id, { tickets: 2 });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({
+      id: expect.any(String),
+      eventId: event.id,
+      userId: alice.id,
+      tickets: 2,
+      totalPrice: 500,
+      status: "CONFIRMED",
+      bookedAt: expect.any(String),
+    });
+
+    const stored = await prisma.booking.findUnique({ where: { id: res.body.id } });
+    expect(stored).toMatchObject({ eventId: event.id, userId: alice.id, tickets: 2, status: "CONFIRMED" });
+    expect(stored!.totalPrice.toNumber()).toBe(500);
+
+    const after = await prisma.event.findUnique({ where: { id: event.id } });
+    expect(after!.seatsAvailable).toBe(48);
+  });
+
+  it("keeps the total at the price paid when an admin changes the price later", async () => {
+    const alice = await insertUser();
+    const event = await insertEvent({ code: "ROCK-2027", price: 250 });
+    const booked = await bookAs(alice, event.id, { tickets: 2 }).expect(201);
+
+    await request(app)
+      .put(`/api/events/${event.id}`)
+      .set("Authorization", `Bearer ${tokenFor("ADMIN")}`)
+      .send({ price: 999 })
+      .expect(200);
+
+    const stored = await prisma.booking.findUnique({ where: { id: booked.body.id } });
+    expect(stored!.totalPrice.toNumber()).toBe(500);
+  });
+});
