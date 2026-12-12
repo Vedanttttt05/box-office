@@ -14,6 +14,11 @@ export type BookingWithEvent = Booking & { event: Event };
 
 /** Persistence access for bookings. The only booking module that talks to Prisma. */
 export const bookingRepository = {
+  /** The booking with that id, or null when there is none. */
+  findById(id: string): Promise<Booking | null> {
+    return prisma.booking.findUnique({ where: { id } });
+  },
+
   /** Every booking the user has made, with its event, most recently booked first. */
   findByUser(userId: string): Promise<BookingWithEvent[]> {
     return prisma.booking.findMany({

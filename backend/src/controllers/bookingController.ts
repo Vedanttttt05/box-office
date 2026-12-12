@@ -21,7 +21,8 @@ export const bookingController = {
   },
 
   async cancel(req: Request, res: Response): Promise<void> {
-    const booking = await bookingService.cancel(req.params.id as string);
+    // requireAuth in the route guarantees req.user.
+    const booking = await bookingService.cancel(req.user!.id, req.params.id as string);
     res.status(200).json(booking);
   },
 };

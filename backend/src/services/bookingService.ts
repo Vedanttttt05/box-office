@@ -1,5 +1,5 @@
 import type { Booking, Event } from "../generated/prisma/client";
-import { EventAlreadyStartedError, NotEnoughSeatsError } from "../errors/bookingErrors";
+import { BookingNotFoundError, EventAlreadyStartedError, NotEnoughSeatsError } from "../errors/bookingErrors";
 import { EventNotFoundError } from "../errors/eventErrors";
 import { bookingRepository, type BookingWithEvent } from "../repositories/bookingRepository";
 import { eventRepository } from "../repositories/eventRepository";
@@ -103,8 +103,16 @@ export const bookingService = {
     return toPublicBooking(booking);
   },
 
-  /** Cancels the booking; its seats go back to the event. */
-  async cancel(bookingId: string): Promise<PublicBooking> {
+  /**
+   * Cancels one of the user's own bookings; its seats go back to the event.
+   * @throws BookingNotFoundError when no booking has that id, or it is another user's:
+   *   both are reported alike so other users' booking ids are never confirmed.
+   */
+  async cancel(userId: string, bookingId: string): Promise<PublicBooking> {
+    const existing = await bookingRepository.findById(bookingId);
+    if (!existing || existing.userId !== userId) {
+      throw new BookingNotFoundError();
+    }
     const booking = await bookingRepository.cancel(bookingId);
     return toPublicBooking(booking);
   },

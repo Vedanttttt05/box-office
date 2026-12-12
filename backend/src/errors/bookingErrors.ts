@@ -7,6 +7,13 @@ export class NotEnoughSeatsError extends AppError {
   }
 }
 
+/** No booking has the requested id, or it belongs to another user (reported alike on purpose). */
+export class BookingNotFoundError extends AppError {
+  constructor() {
+    super(404, "BOOKING_NOT_FOUND", "Booking not found");
+  }
+}
+
 /** A booking was attempted for an event whose start time has passed. */
 export class EventAlreadyStartedError extends AppError {
   constructor() {
