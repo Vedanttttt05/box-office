@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { eventService } from "../services/eventService";
 import type { CreateEventInput } from "../validation/eventSchemas";
+import type { EventSearchFilters } from "../repositories/eventRepository";
 
 /**
  * Translates HTTP requests into event service calls and results into responses.
@@ -14,8 +15,8 @@ export const eventController = {
 
   async search(req: Request, res: Response): Promise<void> {
     // Not validated yet: query values are trusted to be plain strings.
-    const { name, venue } = req.query as { name?: string; venue?: string };
-    const events = await eventService.search({ name, venue });
+    const { name, venue, category } = req.query as EventSearchFilters;
+    const events = await eventService.search({ name, venue, category });
     res.status(200).json(events);
   },
 

@@ -21,6 +21,7 @@ export interface EventSearchFilters {
   name?: string;
   /** Part of the venue, any letter case. */
   venue?: string;
+  category?: EventCategory;
 }
 
 /** Case-insensitive "contains" condition, or no condition when there is no text. */
@@ -44,6 +45,7 @@ export const eventRepository = {
         startsAt: { gt: after },
         name: containsText(filters.name),
         venue: containsText(filters.venue),
+        category: filters.category,
       },
       orderBy: { startsAt: "asc" },
     });
