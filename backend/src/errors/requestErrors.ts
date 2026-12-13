@@ -7,6 +7,13 @@ export class ValidationError extends AppError {
   }
 }
 
+/** No route handles the request's method and path. */
+export class RouteNotFoundError extends AppError {
+  constructor() {
+    super(404, "ROUTE_NOT_FOUND", "Route not found");
+  }
+}
+
 /** The request claimed to be JSON but could not be parsed. */
 export class MalformedJsonError extends AppError {
   constructor() {
