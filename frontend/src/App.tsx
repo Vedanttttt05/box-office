@@ -10,6 +10,7 @@ import { RegisterPage } from "./features/auth/RegisterPage";
 import { SignInPage } from "./features/auth/SignInPage";
 import { EventPage } from "./features/events/EventPage";
 import { EventsPage } from "./features/events/EventsPage";
+import { NotFoundPage } from "./features/notFound/NotFoundPage";
 import { MyTicketsPage } from "./features/tickets/MyTicketsPage";
 import { AppShell } from "./layout/AppShell";
 import { createQueryClient } from "./lib/queryClient";
@@ -37,6 +38,7 @@ export default function App() {
                   <Route element={<RequireAdmin />}>
                     <Route path="/admin" element={<AdminEventsPage />} />
                   </Route>
+                  <Route path="*" element={<NotFoundPage />} />
                 </Route>
               </Route>
             </Routes>
