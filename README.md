@@ -4,6 +4,8 @@ A full-stack ticket booking app where people browse upcoming concerts, conferenc
 
 It was built for the Incubyte TDD kata, test first: an Express + TypeScript API backed by PostgreSQL, and a React + Tailwind frontend.
 
+**Live demo: [box-office01.vercel.app](https://box-office01.vercel.app)**. It runs on free tiers (Vercel for the frontend, Render for the API, Neon for the database), so after a quiet spell the first request can take up to a minute while the API wakes up.
+
 ![What's on: upcoming events filtered to January 2027, with the dates filter open](docs/screenshots/whats-on-filters.png)
 
 ## Contents
