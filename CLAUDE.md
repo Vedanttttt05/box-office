@@ -59,3 +59,22 @@ Port 5432 is taken by a locally installed PostgreSQL, so never use 5432 or 5433.
 | `npm run db:migrate -- --name <change>` | Create and apply a schema migration on the dev DB    |
 | `npm run dev`                           | Start the API with auto-reload                       |
 | `npm run db:down`                       | Stop the containers                                  |
+
+## Frontend (run from `frontend/`)
+
+| Command                 | What it does                                              |
+|-------------------------|-----------------------------------------------------------|
+| `npm run dev`           | Start the app on http://127.0.0.1:5173 with auto-reload   |
+| `npm test`              | Run the Vitest suite once                                 |
+| `npm run test:watch`    | Re-run the tests as files change                          |
+| `npm run test:coverage` | Run the tests with a coverage report                      |
+| `npm run typecheck`     | Type-check without building                               |
+| `npm run lint`          | Lint with oxlint (prints nothing when clean)              |
+| `npm run build`         | Type-check and build for production into `dist/`          |
+
+- **Frontend tests need no database.** They mock the API at the network level with MSW, so they run without `npm run db:up`. Every test installs the responses it needs with `server.use(...)`, and any request without a handler fails the test.
+- In development, Vite proxies `/api` to the backend on `127.0.0.1:4000`, so the app needs `npm run dev` running in `backend/` too (and therefore the database).
+- Tests drive the whole app as a user would: `renderApp(path)` renders `<App />` at that address, `signInAs(user)` starts a stored session, and queries go by role, label and visible text. Factories for API data live in `src/__tests__/support/fixtures.ts`.
+- The UI branches on the API's error `code`, never on its message. User-facing wording for each code lives in `src/api/errorMessages.ts`; pass overrides to `messageFor` where a code needs different words in context.
+- Forms mirror the backend's validation rules and limits with zod, with messages that say how to fix each field.
+- Dates and times show in the viewer's time zone, and prices in rupees (en-IN). Tests pin `TZ=UTC`.
