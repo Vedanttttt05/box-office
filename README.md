@@ -407,4 +407,19 @@ Captured from the running app. Every event, booking and person shown is demo dat
 
 ## My AI Usage
 
-will paste later
+### Tools I used
+- **Claude Code (Opus)**: my main tool. It wrote the code, tests and commits inside the repo, using high and max effort for planning and harder problems.
+- **Claude (chat)**: a separate conversation I turned to when I was stuck or unsure: understanding concepts I didn't know (TDD flow, layering, frontend basics), deciding what to test, getting a second opinion on Claude Code's proposals, and planning the next steps.
+- **frontend-design plugin for Claude Code**: to guide the visual design of the frontend.
+
+### How I used them
+- **Backend: strict TDD, reviewed step by step.** For every behaviour, Claude Code wrote a failing test first and showed me why it failed. I reviewed each red test before it was committed, then reviewed the code that made it pass. I often changed the plan: adding edge cases (a date-only `to` covering the whole day, empty query values meaning no filter, a price cap so huge values give 400 not 500, a very large ticket count), choosing partial updates for PUT, moving tests that failed for the wrong reason into the right step, and asking for refactors such as moving booking rules into the service layer and sharing test helpers.
+- **Concurrency.** I asked for race tests on booking and cancelling. Claude Code noticed its first race test passed by accident because of connection timing, made it fail reliably, then fixed the bug with a single conditional database update so seats can never go below zero.
+- **Frontend.** I'm not a frontend developer, so Claude Code proposed the stack and the design, I discussed and approved the plan, and then let it build in auto mode with checkpoints where I tested the app in the browser. It still kept separate test and feature commits for the important behaviour: auth guards, the Book button's disabled states, cancel visibility, admin access and error messages.
+- **Verification.** Claude Code ran an end-to-end walkthrough of every admin and customer feature against the real backend and database (76 checks), took the screenshots, and found and fixed a flaky frontend test. I also clicked through the app myself as both admin and user.
+- **Documentation.** Claude Code drafted this README from the real scripts and config, and I reviewed it.
+- **Commits.** Every AI-assisted commit has a `Co-authored-by: Claude` trailer. I missed the trailer on the very first setup commit, which was AI-guided; every commit after it includes it.
+- **Chat history.** All sessions are exported unedited in `prompts/`.
+
+### Reflection
+AI made me much faster, especially on boilerplate, the frontend, and spotting edge cases I wouldn't have thought of alone. But it needed steering. It sometimes made decisions that were mine to make, like error formats, full vs partial updates, or what to do with past dates, and reviewing every red test before it was committed is what kept the design consistent. The biggest lesson was that the tests decide what "correct" means, so reviewing the tests mattered more than reviewing the code.
