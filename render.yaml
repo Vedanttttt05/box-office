@@ -1,0 +1,23 @@
+# Render Blueprint for the backend API (free plan).
+# New > Blueprint in the Render dashboard, pick this repository, and paste the Neon
+# connection string when asked for DATABASE_URL.
+services:
+  - type: web
+    name: box-office-api
+    runtime: node
+    plan: free
+    # Same region as the Neon database (AWS ap-southeast-1) keeps queries fast.
+    region: singapore
+    rootDir: backend
+    # Dev dependencies are needed to build (prisma, typescript). Migrations run here,
+    # once per deploy, rather than on every wake-up from the free plan's spin-down.
+    buildCommand: npm ci --include=dev && npm run build && npx prisma migrate deploy
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
