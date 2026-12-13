@@ -311,7 +311,7 @@ Categories are `CONCERT`, `CONFERENCE`, `SPORTS` and `THEATRE`. Dates are ISO 86
 | 400 | `VALIDATION_ERROR`, `MALFORMED_JSON` |
 | 401 | `AUTH_REQUIRED`, `INVALID_TOKEN`, `INVALID_CREDENTIALS` |
 | 403 | `FORBIDDEN` |
-| 404 | `EVENT_NOT_FOUND`, `BOOKING_NOT_FOUND` |
+| 404 | `EVENT_NOT_FOUND`, `BOOKING_NOT_FOUND`, `ROUTE_NOT_FOUND` |
 | 409 | `EMAIL_TAKEN`, `EVENT_CODE_TAKEN`, `EVENT_HAS_CONFIRMED_BOOKINGS`, `EVENT_ALREADY_STARTED`, `NOT_ENOUGH_SEATS`, `BOOKING_ALREADY_CANCELLED` |
 | 500 | `INTERNAL_ERROR` |
 
@@ -321,19 +321,19 @@ From `npm run test:coverage` in each app, run on 13 December 2026 (Node 25, Wind
 
 | | Suites | Tests | Result | Statements | Branches | Functions | Lines |
 |---|---:|---:|---|---:|---:|---:|---:|
-| Backend (Jest + Supertest, real PostgreSQL) | 13 | 200 | all passed | 98.5% | 93.8% | 100% | 98.4% |
+| Backend (Jest + Supertest, real PostgreSQL) | 14 | 202 | all passed | 98.5% | 93.8% | 100% | 98.4% |
 | Frontend (Vitest + Testing Library + MSW) | 17 | 111 | all passed | 95.9% | 90.6% | 95.4% | 96.2% |
-| **Total** | **30** | **311** | **all passed** | | | | |
+| **Total** | **31** | **313** | **all passed** | | | | |
 
 <details>
 <summary>Backend coverage by folder</summary>
 
 | Folder | Statements | Branches | Functions | Lines |
 |--------|-----------:|---------:|----------:|------:|
-| `src/` | 100.0% (16/16) | – | 100.0% (1/1) | 100.0% (16/16) |
+| `src/` | 100.0% (19/19) | – | 100.0% (2/2) | 100.0% (18/18) |
 | `src/__tests__/support/` | 100.0% (26/26) | 100.0% (2/2) | 100.0% (8/8) | 100.0% (16/16) |
 | `src/controllers/` | 100.0% (33/33) | – | 100.0% (11/11) | 100.0% (33/33) |
-| `src/errors/` | 100.0% (37/37) | – | 100.0% (15/15) | 100.0% (37/37) |
+| `src/errors/` | 100.0% (39/39) | – | 100.0% (16/16) | 100.0% (39/39) |
 | `src/lib/` | 100.0% (19/19) | 100.0% (2/2) | 100.0% (5/5) | 100.0% (19/19) |
 | `src/middleware/` | 95.7% (44/46) | 94.7% (18/19) | 100.0% (9/9) | 95.7% (44/46) |
 | `src/repositories/` | 92.7% (51/55) | 75.0% (12/16) | 100.0% (17/17) | 92.7% (51/55) |
@@ -341,7 +341,7 @@ From `npm run test:coverage` in each app, run on 13 December 2026 (Node 25, Wind
 | `src/seed/` | 100.0% (15/15) | 100.0% (4/4) | 100.0% (2/2) | 100.0% (15/15) |
 | `src/services/` | 100.0% (67/67) | 100.0% (26/26) | 100.0% (17/17) | 100.0% (67/67) |
 | `src/validation/` | 100.0% (45/45) | 100.0% (12/12) | 100.0% (12/12) | 100.0% (42/42) |
-| **All files** | **98.5% (386/392)** | **93.8% (76/81)** | **100.0% (97/97)** | **98.4% (373/379)** |
+| **All files** | **98.5% (391/397)** | **93.8% (76/81)** | **100.0% (99/99)** | **98.4% (377/383)** |
 
 Jest also counts the shared test helpers in `src/__tests__/support/`. The uncovered lines are the paths for unexpected failures: the `500 INTERNAL_ERROR` fallback in the error handler, and repositories re-throwing database errors they don't recognise.
 
