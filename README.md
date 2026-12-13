@@ -146,8 +146,8 @@ The unusual ports keep them clear of a PostgreSQL you may already run on 5432.
 ### 1. Get the code
 
 ```bash
-git clone https://github.com/Vedanttttt05/event-ticket-booking-system.git
-cd event-ticket-booking-system
+git clone https://github.com/Vedanttttt05/box-office.git
+cd box-office
 ```
 
 ### 2. Backend
