@@ -37,3 +37,17 @@ export function useAddSeats(eventId: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: eventKeys.all }),
   });
 }
+
+/** DELETE /api/events/:id: removes an event nobody has booked. */
+export function useDeleteEvent(eventId: string) {
+  const request = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => request<void>(`/api/events/${eventId}`, { method: "DELETE" }),
+    // Deleted or refused, the lists may have changed. Not awaited: the dialog asking lives in the
+    // event's row, so it must hear back before the refetch takes the row away.
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: eventKeys.all });
+    },
+  });
+}

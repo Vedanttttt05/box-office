@@ -5,6 +5,7 @@ import { Drawer } from "../../components/Drawer";
 import { useFormState } from "../../lib/forms";
 import { useToast } from "../../toast/ToastContext";
 import { AddSeatsDialog } from "./AddSeatsDialog";
+import { DeleteEventDialog } from "./DeleteEventDialog";
 import { EventForm } from "./EventForm";
 import { editEventSchema, formValuesOf, showCodeTaken } from "./eventSchemas";
 import { useUpdateEvent } from "./queries";
@@ -13,6 +14,7 @@ import { useUpdateEvent } from "./queries";
 export function EventActions({ event }: { event: Event }) {
   const [editing, setEditing] = useState(false);
   const [addingSeats, setAddingSeats] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   // Set when an item opens a dialog, so the closing menu doesn't pull focus back to its button.
   const openingDialog = useRef(false);
@@ -66,6 +68,14 @@ export function EventActions({ event }: { event: Event }) {
             >
               Add seats
             </MenuItem>
+            <DropdownMenu.Separator className="mx-1.5 my-1.5 h-px bg-rule" />
+            <MenuItem
+              danger
+              onSelect={open(setDeleting)}
+              icon={<path d="M4 6h12M8.5 6V4.5h3V6M5.75 6l.75 9.5h7l.75-9.5M8.75 9v4M11.25 9v4" />}
+            >
+              Delete event
+            </MenuItem>
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
@@ -80,27 +90,35 @@ export function EventActions({ event }: { event: Event }) {
           <AddSeatsDialog event={event} onDone={() => setAddingSeats(false)} onCloseAutoFocus={returnFocus} />
         )}
       </Dialog.Root>
+
+      {deleting && (
+        <DeleteEventDialog event={event} onClose={() => setDeleting(false)} onCloseAutoFocus={returnFocus} />
+      )}
     </>
   );
 }
 
 interface MenuItemProps {
   onSelect: () => void;
+  /** For an action that destroys something: printed in signal red. */
+  danger?: boolean;
   /** The paths of a 20 × 20 line icon. */
   icon: ReactNode;
   children: ReactNode;
 }
 
-function MenuItem({ onSelect, icon, children }: MenuItemProps) {
+function MenuItem({ onSelect, danger = false, icon, children }: MenuItemProps) {
   return (
     <DropdownMenu.Item
       onSelect={onSelect}
-      className="flex cursor-pointer items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-sm font-semibold outline-none select-none data-highlighted:bg-mist"
+      className={`flex cursor-pointer items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-sm font-semibold outline-none select-none ${
+        danger ? "text-signal data-highlighted:bg-signal/8" : "data-highlighted:bg-mist"
+      }`}
     >
       <svg
         aria-hidden="true"
         viewBox="0 0 20 20"
-        className="size-4.5 fill-none stroke-current text-ink-soft"
+        className={`size-4.5 fill-none stroke-current ${danger ? "" : "text-ink-soft"}`}
         strokeWidth="1.6"
         strokeLinecap="round"
         strokeLinejoin="round"
