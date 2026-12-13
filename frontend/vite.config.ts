@@ -36,6 +36,9 @@ export default defineConfig({
     execArgv: ["--no-experimental-webstorage"],
     setupFiles: ["src/__tests__/support/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
+    // Tests type whole forms key by key, as a person would: filling in a new event takes
+    // 3.5–5 s in jsdom, too close to Vitest's 5 s default, so it timed out now and then.
+    testTimeout: 15_000,
     coverage: {
       include: ["src/**/*.{ts,tsx}"],
       exclude: ["src/__tests__/**", "src/main.tsx"],
