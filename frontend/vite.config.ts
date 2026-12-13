@@ -15,6 +15,19 @@ export default defineConfig({
   preview: {
     proxy: { "/api": API_TARGET },
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        // Libraries change less often than the app, so they get chunks of their own that stay cached.
+        codeSplitting: {
+          groups: [
+            { name: "react", test: /node_modules[\\/](react|react-dom|react-router|scheduler)[\\/]/ },
+            { name: "vendor", test: /node_modules[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
   test: {
     environment: "jsdom",
     // Dates are shown in the viewer's time zone; tests pin it so they read the same everywhere.
